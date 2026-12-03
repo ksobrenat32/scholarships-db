@@ -59,7 +59,7 @@ DEMO=True python manage.py check
   - **Fix:** redirect to `becas` when `request.user.trabajador` exists; add a max-size validator (for example 10 MB) to the file fields.
   - **Done when:** a duplicate create writes no file and an oversized upload is rejected.
 
-- [ ] **8. Stop production startup from rewriting lookup data and generating migrations** — [entrypoint.sh:15-19](entrypoint.sh#L15-L19), [entrypoint.sh:65-70](entrypoint.sh#L65-L70)
+- [x] **8. Stop production startup from rewriting lookup data and generating migrations** — [entrypoint.sh:15-19](entrypoint.sh#L15-L19), [entrypoint.sh:65-70](entrypoint.sh#L65-L70)
   - **Issue:** every start runs `makemigrations` and `loaddata initial_data.json`. `loaddata` updates rows by primary key, so admin edits to `Grado`, `Puesto`, or `LugarAdscripcion` are reset on restart. The image copies code as root, so the app user cannot write a migration anyway.
   - **Fix:** remove `makemigrations`; load the fixture only when the lookup tables are empty, or move that data into a migration.
   - **Done when:** restarting the container preserves an admin-edited lookup row and writes no migration files.

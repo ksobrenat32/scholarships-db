@@ -13,11 +13,12 @@ if [ "${DEMO,,}" = "true" ]; then
     echo "Running in DEMO mode."
 
     echo "Setting up the database..."
-    python manage.py makemigrations
     python manage.py migrate --noinput
 
     echo "Loading initial data..."
-    python manage.py loaddata initial_data.json
+    if ! python manage.py shell -c "from becas_sntsa.models import Seccion; raise SystemExit(0 if Seccion.objects.exists() else 1)"; then
+        python manage.py loaddata initial_data.json
+    fi
 
     # Create a superuser for testing
     echo "Creating superuser..."
@@ -64,11 +65,12 @@ else
     fi
 
     echo "Applying database migrations..."
-    python manage.py makemigrations
     python manage.py migrate --noinput
 
     echo "Loading initial data..."
-    python manage.py loaddata initial_data.json
+    if ! python manage.py shell -c "from becas_sntsa.models import Seccion; raise SystemExit(0 if Seccion.objects.exists() else 1)"; then
+        python manage.py loaddata initial_data.json
+    fi
 fi
 
 echo "Collecting static files..."
