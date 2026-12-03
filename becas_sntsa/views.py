@@ -9,6 +9,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth import login, logout
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.contrib.auth.decorators import login_required
 from becas_sntsa.forms import (
     validar_curp,
@@ -535,59 +536,35 @@ def download_file(request, file_path):
                                                forbidden response.
     """
     if not request.user.is_staff:
-        # Check if the file belongs to the current user (trabajador, becario, or solicitud)
-        allowed = False
-        try:
-            trabajador = getattr(request.user, 'trabajador', None)
-            clean_file_path = file_path.rstrip('/')
-            if trabajador:
-                # Check if it's the trabajador's own file
-                if trabajador.talon_pago_archivo and clean_file_path == trabajador.talon_pago_archivo.name:
-                    allowed = True
-
-                # Check if it's a file from their becarios
-                elif any(
-                    clean_file_path in [
-                        b.curp_archivo.name if b.curp_archivo else '',
-                        b.acta_nacimiento.name if b.acta_nacimiento else '',
-                    ]
-                    for b in trabajador.usuario.becario_set.all()
-                ):
-                    allowed = True
-
-                # Check if it's a file from their solicitudes
-                else:
-                    for becario in trabajador.usuario.becario_set.all():
-                        for solicitud in becario.solicitud_set.all():
-                            if solicitud.recibo_nomina and clean_file_path == solicitud.recibo_nomina.name:
-                                allowed = True
-                            if solicitud.ine and clean_file_path == solicitud.ine.name:
-                                allowed = True
-
-                            # Check subclasses explicitly
-                            if (
-                                hasattr(solicitud, 'solicitudaprovechamiento')
-                                and solicitud.solicitudaprovechamiento.boleta
-                                and clean_file_path == solicitud.solicitudaprovechamiento.boleta.name
-                            ):
-                                allowed = True
-                            elif (
-                                hasattr(solicitud, 'solicitudexcelencia')
-                                and solicitud.solicitudexcelencia.boleta
-                                and clean_file_path == solicitud.solicitudexcelencia.boleta.name
-                            ):
-                                allowed = True
-                            elif hasattr(solicitud, 'solicitudespecial'):
-                                especial = solicitud.solicitudespecial
-                                if (
-                                    (especial.certificado_medico
-                                     and clean_file_path == especial.certificado_medico.name)
-                                    or (especial.certificado_escolar
-                                        and clean_file_path == especial.certificado_escolar.name)
-                                ):
-                                    allowed = True
-        except Exception:
-            pass
+        clean_file_path = file_path.rstrip('/')
+        trabajador = getattr(request.user, 'trabajador', None)
+        allowed = bool(trabajador) and (
+            (trabajador.talon_pago_archivo
+             and trabajador.talon_pago_archivo.name == clean_file_path)
+            or Becario.objects.filter(trabajador=request.user).filter(
+                Q(curp_archivo=clean_file_path)
+                | Q(acta_nacimiento=clean_file_path)
+            ).exists()
+            or Solicitud.objects.filter(
+                becario__trabajador=request.user
+            ).filter(
+                Q(recibo_nomina=clean_file_path) | Q(ine=clean_file_path)
+            ).exists()
+            or SolicitudAprovechamiento.objects.filter(
+                becario__trabajador=request.user,
+                boleta=clean_file_path,
+            ).exists()
+            or SolicitudExcelencia.objects.filter(
+                becario__trabajador=request.user,
+                boleta=clean_file_path,
+            ).exists()
+            or SolicitudEspecial.objects.filter(
+                becario__trabajador=request.user
+            ).filter(
+                Q(certificado_medico=clean_file_path)
+                | Q(certificado_escolar=clean_file_path)
+            ).exists()
+        )
 
         if not allowed:
             return HttpResponseForbidden("You do not have permission to access this file.")
