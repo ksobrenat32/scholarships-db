@@ -16,9 +16,7 @@ if [ "${DEMO,,}" = "true" ]; then
     python manage.py migrate --noinput
 
     echo "Loading initial data..."
-    if ! python manage.py shell -c "from becas_sntsa.models import Seccion; raise SystemExit(0 if Seccion.objects.exists() else 1)"; then
-        python manage.py loaddata initial_data.json
-    fi
+    python manage.py loaddata initial_data.json
 
     # Create a superuser for testing
     echo "Creating superuser..."
@@ -69,6 +67,8 @@ else
     python manage.py migrate --noinput
 
     echo "Loading initial data..."
+    # Only seed an empty database. Later fixture changes are applied
+    # explicitly so restarts do not overwrite admin edits; see CHANGELOG.md.
     if ! python manage.py shell -c "from becas_sntsa.models import Seccion; raise SystemExit(0 if Seccion.objects.exists() else 1)"; then
         python manage.py loaddata initial_data.json
     fi
