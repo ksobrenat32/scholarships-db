@@ -9,7 +9,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth import login, logout
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.contrib.auth.decorators import login_required
 from becas_sntsa.forms import (
     validar_curp,
@@ -18,19 +18,20 @@ from becas_sntsa.forms import (
     SolicitudEspecialCreateForm, TrabajadorEditForm, BecarioEditForm,
 )
 from becas_sntsa.models import (
-    Trabajador, Becario, Solicitud, SolicitudAprovechamiento,
+    LoginAttempt, Trabajador, Becario, Solicitud, SolicitudAprovechamiento,
     SolicitudExcelencia, SolicitudEspecial,
 )
 from django.http import HttpResponseForbidden, FileResponse, HttpResponse
 from django.views.decorators.http import require_POST
 from django.contrib.sites.shortcuts import get_current_site
-from django.core.cache import cache
+from django.utils import timezone
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
 from django.contrib.auth.tokens import default_token_generator
 from django.template.loader import render_to_string
 from django.core.mail import EmailMessage
 from django.conf import settings
+from datetime import timedelta
 import logging
 import os
 import smtplib
@@ -143,31 +144,44 @@ def signout(request):
     return redirect('home')
 
 
-# shortcut: default cache is per worker; use a shared cache backend if the
-# limit must apply across gunicorn workers.
+# Attempts live in the database so the limit is shared across gunicorn
+# workers. Keying on the username avoids locking out everyone behind the
+# reverse proxy, whose REMOTE_ADDR is identical for every client.
 LOGIN_MAX_ATTEMPTS = 5
 LOGIN_LOCKOUT_SECONDS = 15 * 60
 
 
-def _login_attempt_keys(request):
-    keys = ['login_fail_ip:%s' % request.META.get('REMOTE_ADDR', '')]
-    username = request.POST.get('username', '')
-    if username:
-        keys.append('login_fail_user:%s' % username)
-    return keys
+def _login_attempt_key(request):
+    username = request.POST.get('username', '').strip()
+    if not username:
+        return None
+    return 'login_fail_user:%s' % username
 
 
-def _login_blocked(keys):
-    return any(cache.get(key, 0) >= LOGIN_MAX_ATTEMPTS for key in keys)
+def _login_blocked(key):
+    if not key:
+        return False
+    return LoginAttempt.objects.filter(
+        key=key,
+        expires_at__gt=timezone.now(),
+        count__gte=LOGIN_MAX_ATTEMPTS,
+    ).exists()
 
 
-def _record_login_failure(keys):
-    for key in keys:
-        if not cache.add(key, 1, LOGIN_LOCKOUT_SECONDS):
-            try:
-                cache.incr(key)
-            except ValueError:
-                cache.set(key, 1, LOGIN_LOCKOUT_SECONDS)
+def _record_login_failure(key):
+    if not key:
+        return
+    now = timezone.now()
+    expires_at = now + timedelta(seconds=LOGIN_LOCKOUT_SECONDS)
+    LoginAttempt.objects.filter(expires_at__lte=now).delete()
+    attempt, created = LoginAttempt.objects.get_or_create(
+        key=key, defaults={'count': 1, 'expires_at': expires_at})
+    if not created:
+        if attempt.expires_at <= now:
+            LoginAttempt.objects.filter(key=key).update(
+                count=1, expires_at=expires_at)
+        else:
+            LoginAttempt.objects.filter(key=key).update(count=F('count') + 1)
 
 
 def signin(request):
@@ -186,8 +200,8 @@ def signin(request):
     if request.method == 'GET':
         return render(request, 'signin.html', {'form': AuthenticationForm()})
 
-    attempt_keys = _login_attempt_keys(request)
-    if _login_blocked(attempt_keys):
+    attempt_key = _login_attempt_key(request)
+    if _login_blocked(attempt_key):
         return render(request, 'signin.html', {
             'form': AuthenticationForm(),
             'error': 'Demasiados intentos. Inténtalo de nuevo en 15 minutos.',
@@ -195,11 +209,12 @@ def signin(request):
 
     form = AuthenticationForm(request, data=request.POST)
     if form.is_valid():
-        cache.delete('login_fail_user:%s' % request.POST.get('username', ''))
+        if attempt_key:
+            LoginAttempt.objects.filter(key=attempt_key).delete()
         login(request, form.get_user())
         return redirect('becas')
 
-    _record_login_failure(attempt_keys)
+    _record_login_failure(attempt_key)
 
     # Give inactive accounts a way to get a fresh activation link.
     resend_message = None

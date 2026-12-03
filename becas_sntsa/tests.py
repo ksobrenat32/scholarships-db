@@ -5,19 +5,20 @@ from django.contrib.auth.tokens import default_token_generator as token_gen
 import os
 import smtplib
 import django
+from datetime import timedelta
 from unittest.mock import patch
 from packaging.version import parse
 from django.conf import settings
 from django.db import IntegrityError
 from django.core.exceptions import ValidationError
-from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.contrib.auth.models import User
 from django.urls import reverse
+from django.utils import timezone
 from becas_sntsa.models import (
-    Becario, Trabajador, Seccion, Puesto, Jurisdiccion, LugarAdscripcion,
-    Grado, Solicitud, SolicitudAprovechamiento, SolicitudExcelencia,
-    SolicitudEspecial,
+    LoginAttempt, Becario, Trabajador, Seccion, Puesto, Jurisdiccion,
+    LugarAdscripcion, Grado, Solicitud, SolicitudAprovechamiento,
+    SolicitudExcelencia, SolicitudEspecial,
 )
 from becas_sntsa.forms import (
     validar_curp, BecarioCreateForm, BecarioEditForm,
@@ -50,7 +51,6 @@ class BecarioModelTest(TestCase):
 class AuthViewsTest(TestCase):
 
     def setUp(self):
-        cache.clear()
         self.user = User.objects.create_user(
             username='SAHM910101HDFLNAA1', password='testpassword')
 
@@ -706,8 +706,6 @@ class DjangoVersionTest(TestCase):
 
 
 class HttpsSettingsTest(TestCase):
-    def setUp(self):
-        cache.clear()
 
     @override_settings(
         SECURE_SSL_REDIRECT=True,
@@ -746,7 +744,6 @@ class HttpsSettingsTest(TestCase):
 
 class SigninRateLimitTest(TestCase):
     def setUp(self):
-        cache.clear()
         self.user = User.objects.create_user(
             username='SAHM910101HDFLNAB9', password='testpassword')
 
@@ -770,13 +767,40 @@ class SigninRateLimitTest(TestCase):
     def test_block_expires(self):
         for _ in range(5):
             self._fail_login()
-        cache.clear()  # Simulates the 15-minute expiry.
+        # Simulates the 15-minute expiry.
+        LoginAttempt.objects.update(
+            expires_at=timezone.now() - timedelta(seconds=1))
         response = self.client.post(reverse('signin'), {
             'username': self.user.username,
             'password': 'testpassword',
         })
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, reverse('becas'))
+
+    def test_failures_for_one_user_do_not_block_another(self):
+        for _ in range(5):
+            self._fail_login()
+        other = User.objects.create_user(
+            username='SAHM910101HDFLNAB8', password='testpassword')
+        response = self.client.post(reverse('signin'), {
+            'username': other.username,
+            'password': 'testpassword',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse('becas'))
+
+    def test_username_is_normalized_before_counting(self):
+        for _ in range(5):
+            self.client.post(reverse('signin'), {
+                'username': self.user.username + ' ',
+                'password': 'wrongpassword',
+            })
+        response = self.client.post(reverse('signin'), {
+            'username': self.user.username,
+            'password': 'testpassword',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Demasiados intentos')
 
 
 class PasswordChangeTest(TestCase):
@@ -843,7 +867,6 @@ class TrabajadorNotificationEmailTest(TestCase):
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class EmailVerificationViewTest(TestCase):
     def setUp(self):
-        cache.clear()
         self.seccion = Seccion.objects.create(numero=1)
         self.puesto = Puesto.objects.create(clave='P1')
         self.jurisdiccion = Jurisdiccion.objects.create(clave='J1')

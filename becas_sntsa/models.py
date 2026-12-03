@@ -429,6 +429,21 @@ class SolicitudEspecial(Solicitud):
         return "{} - {} - {}".format(self.becario, self.fecha_solicitud, self.estado)
 
 
+class LoginAttempt(models.Model):
+    """Failed sign-in counter, shared by all gunicorn workers.
+
+    Keyed by the normalized username so failures for one account never block
+    another. Rows expire after LOGIN_LOCKOUT_SECONDS.
+    """
+
+    key = models.CharField(max_length=255, primary_key=True)
+    count = models.PositiveIntegerField(default=0)
+    expires_at = models.DateTimeField(db_index=True)
+
+    def __str__(self):
+        return "{} ({})".format(self.key, self.count)
+
+
 FILE_FIELDS_BY_MODEL = {
     'Trabajador': ['talon_pago_archivo'],
     'Becario': ['curp_archivo', 'acta_nacimiento'],
