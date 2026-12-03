@@ -171,9 +171,10 @@ def create_solicitud(becario: Becario) -> Solicitud:
     fecha_solicitud = fake.date()
     estado = random.choice(Solicitud._meta.get_field('estado').choices)[0]
 
-    # If estado is 'P', check if the becario has any pending solicitud
-    if estado == "P":
-        if Solicitud.objects.filter(becario=becario, estado='P').exists():
+    # Only one active solicitud ('R' or 'P') is allowed per becario.
+    if estado in ("R", "P"):
+        if Solicitud.objects.filter(
+                becario=becario, estado__in=["R", "P"]).exists():
             estado = "F"  # Change to "Beca no otorgada" if already exists
 
     # If the estado is 'E' (Especial), add notes

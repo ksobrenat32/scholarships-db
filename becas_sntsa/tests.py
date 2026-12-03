@@ -11,6 +11,7 @@ from packaging.version import parse
 from django.conf import settings
 from django.db import IntegrityError
 from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -695,6 +696,19 @@ class FileCleanupTest(TestCase):
         self.becario.delete()
         for path in paths:
             self.assertFalse(os.path.exists(path))
+
+
+class GenerateUsersCommandTest(TestCase):
+    def test_generate_users_keeps_one_active_solicitud_per_becario(self):
+        call_command('loaddata', 'initial_data.json', verbosity=0)
+        call_command(
+            'generate_users', '--num_users', '3', '--min-becarios', '2',
+            '--max-becarios', '2', '--min-solicitudes', '2',
+            '--max-solicitudes', '4', verbosity=0)
+        for becario in Becario.objects.all():
+            self.assertLessEqual(
+                Solicitud.objects.filter(
+                    becario=becario, estado__in=['R', 'P']).count(), 1)
 
 
 class DjangoVersionTest(TestCase):
