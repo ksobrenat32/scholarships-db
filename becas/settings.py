@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 
 import os
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management.utils import get_random_secret_key
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -32,10 +33,10 @@ def str_to_bool(value):
 
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get('SECRET_KEY', get_random_secret_key())
+SECRET_KEY = os.environ.get('SECRET_KEY', '')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = str_to_bool(os.environ.get('DEBUG', 'True'))
+DEBUG = str_to_bool(os.environ.get('DEBUG', 'False'))
 
 # Database type configuration
 # This can be set to 'sqlite' for SQLite or 'postgresql' for PostgreSQL
@@ -55,11 +56,27 @@ ALLOWED_HOSTS = [DOMAIN]
 CSRF_TRUSTED_ORIGINS = [URL]
 
 # Demo mode configuration, this generates a SQLite database with demo data
-DEMO = str_to_bool(os.environ.get('DEMO', 'True'))
+DEMO = str_to_bool(os.environ.get('DEMO', 'False'))
 if DEMO:
     DEBUG = True  # Enable debug mode for demo
     SECRET_KEY = get_random_secret_key()  # Generate a random secret key for demo mode
     DATABASE_TYPE = 'sqlite'
+elif not SECRET_KEY:
+    raise ImproperlyConfigured(
+        'SECRET_KEY is required unless DEMO=True is set.')
+
+# HTTPS is terminated by a reverse proxy in production; demo mode and DEBUG
+# development keep working over plain HTTP.
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
+# Only enable behind a reverse proxy that appends X-Forwarded-For; the last
+# entry is used as the client address for sign-in throttling.
+TRUST_X_FORWARDED_FOR = str_to_bool(
+    os.environ.get('TRUST_X_FORWARDED_FOR', 'False'))
 
 # Database
 # https://docs.djangoproject.com/en/5.1/ref/settings/#databases
@@ -96,7 +113,6 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'becas_sntsa',
-    'becas_sntsa.templatetags',
 ]
 
 MIDDLEWARE = [
@@ -166,7 +182,14 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+    },
+}
 
 
 LOGIN_URL = 'signin'
@@ -175,6 +198,9 @@ LOGIN_URL = 'signin'
 # https://docs.djangoproject.com/en/5.1/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Keep uploaded test files out of the real media folder.
+TEST_RUNNER = 'becas.test_runner.BecasTestRunner'
 
 # Email settings
 _default_email_backend = (
@@ -188,4 +214,5 @@ EMAIL_PORT = int(os.environ.get('EMAIL_PORT') or 25)
 EMAIL_USE_TLS = str_to_bool(os.environ.get('EMAIL_USE_TLS', 'True'))
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER)

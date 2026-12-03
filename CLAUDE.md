@@ -12,14 +12,11 @@ A Django web application (Spanish-language) that manages scholarship application
 # Development setup (one-shot, resets everything — SQLite, demo mode)
 ./dev.sh
 
-# Or step-by-step with make
-make          # clear -> configure -> run
-
 # Run tests
-python manage.py test
+DEMO=True python manage.py test
 
 # Run a single test case
-python manage.py test becas_sntsa.tests.AuthViewsTest
+DEMO=True python manage.py test becas_sntsa.tests.AuthViewsTest
 
 # Custom management commands
 python manage.py generate_users                                    # 10 users, 1-5 becarios each
@@ -62,7 +59,7 @@ The standard view stack is: `@login_required` → `@trabajador_required` → `@a
 
 - **Lookup models**: `Seccion`, `Puesto`, `Jurisdiccion`, `LugarAdscripcion`, `Grado` — reference data loaded from `fixtures/initial_data.json`. Note: `Jurisdiccion` is **not** registered in the admin.
 - **`Trabajador`**: Links 1:1 to Django's `User`. Has approval flag (`aprobado`), a `pending_email` field for email-change verification, and file uploads. `save()` detects approval transitions and sends email via `transaction.on_commit()`.
-- **`Becario`**: FK to `User` (the worker/parent). Has CURP field with `get_sexo()` and `get_fecha_nacimiento()` that parse the 18-character Mexican CURP ID.
+- **`Becario`**: FK to `User` (the worker/parent). Has a unique CURP field (one profile per child).
 - **`Solicitud`** (base): FK to `Becario`. Status field with a `UniqueConstraint` preventing more than one pending application per scholar. `save()` detects status/notes changes and sends notification email.
 
 **Solicitud status codes** (from `ESTADO_CHOICES`):
@@ -82,11 +79,11 @@ The three scholarship subtypes:
 
 ### Duplicate application check: DB vs app-level
 
-The `UniqueConstraint` on `Solicitud` only blocks duplicate `estado='P'` per becario. However, **each creation view** also manually rejects duplicates when `estado__in=['R', 'P']` — so the app-level check is broader than the DB constraint. This means a becario can only have one active application (R or P) per scholarship type at a time.
+The `UniqueConstraint` on `Solicitud` blocks any second application with `estado` `R` or `P` for the same becario, across all scholarship types. **Each creation view** also pre-checks for duplicates across all types and catches `IntegrityError` (inside a savepoint) as the backstop for races. This means a becario can have only one active application (R or P) at a time.
 
 ### Becario editing restriction
 
-A becario can only be edited if they have **no** solicitudes with estado `R`, `P`, or `T` (see [becas_sntsa/views.py:668-672](becas_sntsa/views.py#L668-L672)). If they have an active or approved application, the user must create a new becario instead.
+A becario can only be edited if they have **no** solicitudes with estado `R`, `P`, or `T` (see [becas_sntsa/views.py](becas_sntsa/views.py)). If they have an active or approved application, the user must contact an administrator to correct the data; CURPs are globally unique, so creating a second profile for the same child is rejected.
 
 ### Views (function-based with custom decorators)
 
@@ -127,7 +124,7 @@ Tests live in a single file: [becas_sntsa/tests.py](becas_sntsa/tests.py). Key p
 ### Key patterns
 
 - Usernames must be valid CURPs (validated on signup). Passwords go through Django's default validators.
-- File fields: `talon_pago/`, `curp/`, `acta_nacimiento/`, `recibo_nomina/`, `ine/`, `boleta/`, `certificado_medico/`, `certificado_escolar/` — all under `media/`.
+- File fields: `talon_pago/`, `curp/`, `acta_nacimiento/`, `recibo_nomina/`, `ine/`, `boleta/`, `certificado_medico/`, `certificado_escolar/` — all under `media/`. Every upload is capped at 10 MB by `validar_tamano_archivo`.
 - Admin interface: `TrabajadorAdmin` searches by username, filters by approval/assignment/jurisdiction. `SolicitudAdmin` includes a custom `get_trabajador` link back to the worker's admin page. `Jurisdiccion` is NOT registered in admin.
 - Custom template tag: `add_class` filter in `templatetags/form_tags.py`.
 - CURP validation regex is defined in both `forms.py` (`validar_curp`) and `views.py` (`signup`). They must be kept in sync.

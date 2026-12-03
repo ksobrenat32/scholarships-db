@@ -5,11 +5,15 @@ This file defines the database models for the scholarship application system.
 It includes models for workers, scholars, applications, and related data.
 """
 import logging
+import re
 import smtplib
 from urllib.parse import urlparse
 from django.db import models, transaction
 from django.db.models import Q
+from django.db.models.signals import post_delete, post_save, pre_save
+from django.dispatch import receiver
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.core.mail import EmailMessage
 from django.template.loader import render_to_string
@@ -18,6 +22,28 @@ from django.conf import settings
 # Create your models here.
 
 logger = logging.getLogger(__name__)
+
+MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
+
+
+def validar_tamano_archivo(archivo):
+    # Stored files were checked when uploaded. Skipping them keeps legacy
+    # documents (or files missing from storage) from blocking edits.
+    if getattr(archivo, '_committed', False):
+        return
+    if archivo.size > MAX_UPLOAD_SIZE:
+        raise ValidationError('El archivo no debe superar los 10 MB.')
+
+
+def validar_telefono(value):
+    if not re.fullmatch(r'[0-9]{10}', value):
+        raise ValidationError('El teléfono debe contener 10 dígitos.')
+
+
+def validar_nombre(value):
+    if not re.fullmatch(r"[A-Za-zÁÉÍÓÚÜáéíóúüÑñ' .-]+", value):
+        raise ValidationError(
+            'Solo se permiten letras, espacios, puntos, guiones y apóstrofes.')
 
 
 class Seccion(models.Model):
@@ -139,12 +165,16 @@ class Trabajador(models.Model):
     """
     usuario = models.OneToOneField(User, on_delete=models.CASCADE)
 
-    nombre = models.CharField(max_length=128)
-    apellido_paterno = models.CharField(max_length=128)
-    apellido_materno = models.CharField(max_length=128, null=True, blank=True)
-    talon_pago_archivo = models.FileField(upload_to='talon_pago/')
+    nombre = models.CharField(max_length=128, validators=[validar_nombre])
+    apellido_paterno = models.CharField(
+        max_length=128, validators=[validar_nombre])
+    apellido_materno = models.CharField(
+        max_length=128, null=True, blank=True, validators=[validar_nombre])
+    talon_pago_archivo = models.FileField(
+        upload_to='talon_pago/', validators=[validar_tamano_archivo])
 
-    telefono = models.CharField(max_length=10)
+    telefono = models.CharField(
+        max_length=10, validators=[validar_telefono])
     correo = models.EmailField()
 
     seccion = models.ForeignKey(Seccion, on_delete=models.PROTECT)
@@ -218,13 +248,17 @@ class Becario(models.Model):
     """
     trabajador = models.ForeignKey(User, on_delete=models.CASCADE)
 
-    nombre = models.CharField(max_length=128)
-    apellido_paterno = models.CharField(max_length=128)
-    apellido_materno = models.CharField(max_length=128, null=True, blank=True)
-    curp = models.CharField(max_length=18)
-    curp_archivo = models.FileField(upload_to='curp/')
+    nombre = models.CharField(max_length=128, validators=[validar_nombre])
+    apellido_paterno = models.CharField(
+        max_length=128, validators=[validar_nombre])
+    apellido_materno = models.CharField(
+        max_length=128, null=True, blank=True, validators=[validar_nombre])
+    curp = models.CharField(max_length=18, unique=True)
+    curp_archivo = models.FileField(
+        upload_to='curp/', validators=[validar_tamano_archivo])
 
-    acta_nacimiento = models.FileField(upload_to='acta_nacimiento/')
+    acta_nacimiento = models.FileField(
+        upload_to='acta_nacimiento/', validators=[validar_tamano_archivo])
 
     def __str__(self):
         """
@@ -234,34 +268,6 @@ class Becario(models.Model):
             str: The scholar's CURP.
         """
         return "{}".format(self.curp)
-
-    def get_sexo(self) -> str:
-        """
-        Extracts the sex of the scholar from their CURP.
-
-        Returns:
-            str: The sex of the scholar ('H' for male, 'M' for female).
-        """
-        return self.curp[10]
-
-    def get_fecha_nacimiento(self) -> str:
-        """
-        Extracts the birth date of the scholar from their CURP.
-
-        Returns:
-            str: The scholar's birth date in 'YYYY-MM-DD' format.
-        """
-        year = self.curp[4:6]
-        month = self.curp[6:8]
-        day = self.curp[8:10]
-
-        # This is a simplification. It assumes that years > '23' belong to the 20th century.
-        if int(year) > 23:
-            full_year = "19" + year
-        else:
-            full_year = "20" + year
-
-        return "{}-{}-{}".format(full_year, month, day)
 
 
 class Solicitud(models.Model):
@@ -282,9 +288,11 @@ class Solicitud(models.Model):
     # Added automatically
     fecha_solicitud = models.DateField(default=timezone.now)
     # Of the Trabajador
-    recibo_nomina = models.FileField(upload_to='recibo_nomina/')
+    recibo_nomina = models.FileField(
+        upload_to='recibo_nomina/', validators=[validar_tamano_archivo])
     # Of the Trabajador
-    ine = models.FileField(upload_to='ine/')
+    ine = models.FileField(
+        upload_to='ine/', validators=[validar_tamano_archivo])
     ESTADO_CHOICES = [
         ('R', 'Solicitud recibida'),
         ('E', 'Error en documentos, revisar notas'),
@@ -340,7 +348,7 @@ class Solicitud(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=['becario'],
-                condition=Q(estado='P'),
+                condition=Q(estado__in=['R', 'P']),
                 name='unique_solicitud_en_espera'
             )
         ]
@@ -358,7 +366,8 @@ class SolicitudAprovechamiento(Solicitud):
     grado = models.ForeignKey(Grado, on_delete=models.CASCADE)
     # From 6 to 10
     promedio = models.FloatField()
-    boleta = models.FileField(upload_to='boleta/')
+    boleta = models.FileField(
+        upload_to='boleta/', validators=[validar_tamano_archivo])
 
     def __str__(self):
         """
@@ -383,7 +392,8 @@ class SolicitudExcelencia(Solicitud):
     grado = models.ForeignKey(Grado, on_delete=models.CASCADE)
     # From 6 to 10
     promedio = models.FloatField()
-    boleta = models.FileField(upload_to='boleta/')
+    boleta = models.FileField(
+        upload_to='boleta/', validators=[validar_tamano_archivo])
     carrera = models.CharField(max_length=128)
 
     def __str__(self):
@@ -408,9 +418,10 @@ class SolicitudEspecial(Solicitud):
     """
     diagnostico_medico = models.CharField(max_length=128)
     tipo_educacion = models.CharField(max_length=128)
-    certificado_medico = models.FileField(upload_to='certificado_medico/')
+    certificado_medico = models.FileField(
+        upload_to='certificado_medico/', validators=[validar_tamano_archivo])
     certificado_escolar = models.FileField(
-        upload_to='certificado_escolar/')
+        upload_to='certificado_escolar/', validators=[validar_tamano_archivo])
 
     def __str__(self):
         """
@@ -420,3 +431,63 @@ class SolicitudEspecial(Solicitud):
             str: A summary of the application.
         """
         return "{} - {} - {}".format(self.becario, self.fecha_solicitud, self.estado)
+
+
+class LoginAttempt(models.Model):
+    """Failed sign-in counter, shared by all gunicorn workers.
+
+    Keyed by the normalized username so failures for one account never block
+    another. Rows expire after LOGIN_LOCKOUT_SECONDS.
+    """
+
+    key = models.CharField(max_length=255, primary_key=True)
+    count = models.PositiveIntegerField(default=0)
+    expires_at = models.DateTimeField(db_index=True)
+
+    def __str__(self):
+        return "{} ({})".format(self.key, self.count)
+
+
+def _file_fields(instance):
+    return [field for field in instance._meta.fields
+            if isinstance(field, models.FileField)]
+
+
+@receiver(pre_save)
+def remember_replaced_files(sender, instance, **kwargs):
+    """Remembers the stored files so post_save can delete replaced ones."""
+    instance._old_file_names = {}
+    if not instance.pk:
+        return
+    field_names = [field.name for field in _file_fields(instance)]
+    if not field_names:
+        return
+    old = sender.objects.filter(pk=instance.pk).values(*field_names).first()
+    if old:
+        instance._old_file_names = {
+            name: value for name, value in old.items() if value}
+
+
+@receiver(post_save)
+def delete_replaced_files(sender, instance, **kwargs):
+    """Deletes replaced files once the save transaction commits."""
+    for field_name, old_name in getattr(
+            instance, '_old_file_names', {}).items():
+        field_file = getattr(instance, field_name)
+        if field_file.name != old_name:
+            storage = field_file.storage
+            transaction.on_commit(
+                lambda storage=storage, name=old_name: storage.delete(name))
+    if hasattr(instance, '_old_file_names'):
+        del instance._old_file_names
+
+
+@receiver(post_delete)
+def delete_files_on_delete(sender, instance, **kwargs):
+    """Removes uploaded files once the delete transaction commits."""
+    for field in _file_fields(instance):
+        field_file = getattr(instance, field.name)
+        if field_file:
+            storage, name = field_file.storage, field_file.name
+            transaction.on_commit(
+                lambda storage=storage, name=name: storage.delete(name))

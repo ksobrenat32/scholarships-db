@@ -6,29 +6,35 @@ This file contains the view functions that handle requests and responses for the
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm, PasswordChangeForm
 from django.contrib.auth.models import User
-from django.contrib.auth import login, logout, authenticate
-from django.db import IntegrityError
+from django.contrib.auth import login, logout
+from django.core.exceptions import SuspiciousFileOperation, ValidationError
+from django.core.files.storage import default_storage
+from django.db import IntegrityError, transaction
+from django.db.models import F, Q, FileField
 from django.contrib.auth.decorators import login_required
 from becas_sntsa.forms import (
+    validar_curp,
     TrabajadorCreateForm, BecarioCreateForm,
     SolicitudAprovechamientoCreateForm, SolicitudExcelenciaCreateForm,
     SolicitudEspecialCreateForm, TrabajadorEditForm, BecarioEditForm,
 )
 from becas_sntsa.models import (
-    Trabajador, Becario, Solicitud, SolicitudAprovechamiento,
+    LoginAttempt, Trabajador, Becario, Solicitud, SolicitudAprovechamiento,
     SolicitudExcelencia, SolicitudEspecial,
 )
 from django.http import HttpResponseForbidden, FileResponse, HttpResponse
+from django.views.decorators.http import require_POST
 from django.contrib.sites.shortcuts import get_current_site
+from django.utils import timezone
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
 from django.contrib.auth.tokens import default_token_generator
 from django.template.loader import render_to_string
 from django.core.mail import EmailMessage
 from django.conf import settings
+from datetime import timedelta
 import logging
 import os
-import re
 import smtplib
 
 logger = logging.getLogger(__name__)
@@ -111,40 +117,24 @@ def signup(request):
     """
     if request.method == 'GET':
         return render(request, 'signup.html', {'form': UserCreationForm()})
-    elif request.method == 'POST':
-        curp = request.POST['username']
-        curp_regex = re.compile(r'^([A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]{2})$')
-        if not curp_regex.match(curp):
-            return render(request, 'signup.html', {
-                'form': UserCreationForm(),
-                'error': 'Formato de CURP inválido'
-            })
-        if request.POST['password1'] == request.POST['password2']:
-            try:
-                user = User.objects.create_user(
-                    request.POST['username'], password=request.POST['password1'])
-                user.save()
-                login(request, user)
-                return redirect('create_trabajador')
-            except IntegrityError:
-                return render(request, 'signup.html', {
-                    'form': UserCreationForm(),
-                    'error': 'El usuario ya existe'
-                })
-            # Ignore if the error is related to password complexity
-            except Exception as e:
-                print('Exception: ', e)
-                return render(request, 'signup.html', {
-                    'form': UserCreationForm(),
-                    'error': 'Error al crear el usuario'
-                })
-        else:
-            return render(request, 'signup.html', {
-                'form': UserCreationForm(),
-                'error': 'Las contraseñas no coinciden'
-            })
+
+    form = UserCreationForm(request.POST)
+    try:
+        validar_curp(request.POST.get('username', ''))
+    except ValidationError:
+        form.add_error('username', 'Formato de CURP inválido')
+    if form.is_valid():
+        try:
+            user = form.save()
+        except IntegrityError:
+            form.add_error('username', 'El usuario ya existe')
+            return render(request, 'signup.html', {'form': form})
+        login(request, user)
+        return redirect('create_trabajador')
+    return render(request, 'signup.html', {'form': form})
 
 
+@require_POST
 def signout(request):
     """
     Logs the user out and redirects to the home page.
@@ -157,6 +147,57 @@ def signout(request):
     """
     logout(request)
     return redirect('home')
+
+
+# Attempts live in the database so the limit is shared across gunicorn
+# workers. The key combines the username and the client address, so failures
+# from one address do not lock a user out everywhere, and everyone behind a
+# shared proxy address is not treated as one client.
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_LOCKOUT_SECONDS = 15 * 60
+
+
+def _client_ip(request):
+    if settings.TRUST_X_FORWARDED_FOR:
+        forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
+        if forwarded:
+            # The trusted proxy appends the address it saw; clients may
+            # prepend spoofed values, so use the last entry.
+            return forwarded.split(',')[-1].strip()
+    return request.META.get('REMOTE_ADDR', '')
+
+
+def _login_attempt_key(request):
+    username = request.POST.get('username', '').strip()
+    if not username:
+        return None
+    return 'login_fail_user:%s|%s' % (username, _client_ip(request))
+
+
+def _login_blocked(key):
+    if not key:
+        return False
+    return LoginAttempt.objects.filter(
+        key=key,
+        expires_at__gt=timezone.now(),
+        count__gte=LOGIN_MAX_ATTEMPTS,
+    ).exists()
+
+
+def _record_login_failure(key):
+    if not key:
+        return
+    now = timezone.now()
+    expires_at = now + timedelta(seconds=LOGIN_LOCKOUT_SECONDS)
+    LoginAttempt.objects.filter(expires_at__lte=now).delete()
+    attempt, created = LoginAttempt.objects.get_or_create(
+        key=key, defaults={'count': 1, 'expires_at': expires_at})
+    if not created:
+        if attempt.expires_at <= now:
+            LoginAttempt.objects.filter(key=key).update(
+                count=1, expires_at=expires_at)
+        else:
+            LoginAttempt.objects.filter(key=key).update(count=F('count') + 1)
 
 
 def signin(request):
@@ -174,17 +215,46 @@ def signin(request):
     """
     if request.method == 'GET':
         return render(request, 'signin.html', {'form': AuthenticationForm()})
-    elif request.method == 'POST':
-        user = authenticate(request, username=request.POST['username'],
-                            password=request.POST['password'])
-        if user is None:
-            return render(request, 'signin.html', {
-                'form': AuthenticationForm(),
-                'error': 'Usuario o contraseña inválidos'
-            })
-        else:
-            login(request, user)
-            return redirect('becas')
+
+    attempt_key = _login_attempt_key(request)
+    if _login_blocked(attempt_key):
+        return render(request, 'signin.html', {
+            'form': AuthenticationForm(),
+            'error': 'Demasiados intentos. Inténtalo de nuevo en 15 minutos.',
+        })
+
+    form = AuthenticationForm(request, data=request.POST)
+    if form.is_valid():
+        if attempt_key:
+            LoginAttempt.objects.filter(key=attempt_key).delete()
+        login(request, form.get_user())
+        return redirect('becas')
+
+    _record_login_failure(attempt_key)
+
+    # Give inactive accounts a way to get a fresh activation link.
+    resend_message = None
+    inactive_user = User.objects.filter(
+        username=request.POST.get('username', ''), is_active=False).first()
+    trabajador = getattr(inactive_user, 'trabajador', None)
+    if trabajador and inactive_user.check_password(
+            request.POST.get('password', '')):
+        try:
+            _send_activation_email(
+                request, inactive_user, trabajador.correo)
+            resend_message = 'Te enviamos un nuevo correo de activación.'
+        except (smtplib.SMTPException, OSError):
+            logger.exception(
+                "No se pudo reenviar correo de verificación para usuario_id=%s",
+                inactive_user.pk
+            )
+            resend_message = (
+                'No pudimos enviar el correo de activación. '
+                'Por favor, inténtalo más tarde.')
+    return render(request, 'signin.html', {
+        'form': form,
+        'resend_message': resend_message,
+    })
 
 
 @login_required
@@ -202,6 +272,21 @@ def becas(request):
     return render(request, 'becas.html')
 
 
+def _send_activation_email(request, user, to_email):
+    """Sends (or resends) the email verification link."""
+    current_site = get_current_site(request)
+    message = render_to_string('verificar_correo.html', {
+        'user': user,
+        'domain': current_site.domain,
+        'protocol': request.scheme,
+        'uid': urlsafe_base64_encode(force_bytes(user.pk)),
+        'token': default_token_generator.make_token(user),
+    })
+    EmailMessage(
+        'Verifica tu cuenta - Becas SNTSA.', message, to=[to_email]
+    ).send()
+
+
 @login_required
 def create_trabajador(request):
     """
@@ -216,6 +301,9 @@ def create_trabajador(request):
     Returns:
         HttpResponse: The rendered form page or a redirect to the 'becas' page.
     """
+    if getattr(request.user, 'trabajador', None):
+        return redirect('becas')
+
     if request.method == 'GET':
         return render(request, 'create_trabajador.html', {'form': TrabajadorCreateForm()})
     elif request.method == 'POST':
@@ -234,21 +322,9 @@ def create_trabajador(request):
                 user.save()
 
                 # Generate email verification token and send mail
-                current_site = get_current_site(request)
-                mail_subject = 'Verifica tu cuenta - Becas SNTSA.'
-                message = render_to_string('verificar_correo.html', {
-                    'user': user,
-                    'domain': current_site.domain,
-                    'protocol': request.scheme,
-                    'uid': urlsafe_base64_encode(force_bytes(user.pk)),
-                    'token': default_token_generator.make_token(user),
-                })
-                to_email = trabajador.correo
-                email = EmailMessage(
-                    mail_subject, message, to=[to_email]
-                )
                 try:
-                    email.send()
+                    _send_activation_email(
+                        request, user, trabajador.correo)
                 except (smtplib.SMTPException, OSError):
                     logger.exception(
                         "No se pudo enviar correo de verificación para usuario_id=%s",
@@ -304,6 +380,7 @@ def create_becario(request):
     if request.method == 'GET':
         return render(request, 'create_becario.html', {'form': BecarioCreateForm()})
     elif request.method == 'POST':
+        becario = None
         try:
             form = BecarioCreateForm(request.POST, request.FILES)
             if form.is_valid():
@@ -321,6 +398,10 @@ def create_becario(request):
                 'error': 'Existe un error en los datos ingresados'
             })
         except IntegrityError:
+            # A concurrent submission may have won the CURP race after form
+            # validation; remove the files the failed insert already wrote.
+            if becario is not None:
+                _delete_saved_files(becario)
             return render(request, 'create_becario.html', {
                 'form': BecarioCreateForm(),
                 'error': 'El becario ya existe'
@@ -331,6 +412,16 @@ def create_becario(request):
                 'form': BecarioCreateForm(),
                 'error': 'Error al crear el becario'
             })
+
+
+def _delete_saved_files(instance):
+    """Removes files a failed save already wrote to storage."""
+    for field in instance._meta.fields:
+        if not isinstance(field, FileField):
+            continue
+        field_file = getattr(instance, field.name)
+        if field_file and getattr(field_file, '_committed', False):
+            field_file.delete(save=False)
 
 
 @login_required
@@ -360,14 +451,24 @@ def create_solicitud_aprovechamiento(request):
             solicitud.becario = form.cleaned_data['becario']
             solicitud.estado = 'R'  # Set default estado to 'Recibida'
 
-            # Check if the becario has any other pending solicitud in estado 'R' or 'P'
-            if SolicitudAprovechamiento.objects.filter(becario=solicitud.becario, estado__in=['R', 'P']).exists():
+            # One active (R/P) application per becario, across all types.
+            if Solicitud.objects.filter(
+                    becario=solicitud.becario, estado__in=['R', 'P']).exists():
                 return render(request, 'create_solicitud_aprovechamiento.html', {
                     'form': form,
-                    'error': 'El becario ya tiene una solicitud pendiente en esta categoría.'
+                    'error': 'El becario ya tiene una solicitud pendiente.'
                 })
 
-            solicitud.save()
+            try:
+                with transaction.atomic():
+                    solicitud.save()
+            except IntegrityError:
+                # Backstop for a concurrent submission.
+                _delete_saved_files(solicitud)
+                return render(request, 'create_solicitud_aprovechamiento.html', {
+                    'form': form,
+                    'error': 'El becario ya tiene una solicitud pendiente.'
+                })
             return redirect('becas')
         else:
             return render(request, 'create_solicitud_aprovechamiento.html',
@@ -401,14 +502,24 @@ def create_solicitud_excelencia(request):
             solicitud.becario = form.cleaned_data['becario']
             solicitud.estado = 'R'  # Set default estado to 'Recibida'
 
-            # Check if the becario has any other pending solicitud in estado 'R' or 'P'
-            if SolicitudExcelencia.objects.filter(becario=solicitud.becario, estado__in=['R', 'P']).exists():
+            # One active (R/P) application per becario, across all types.
+            if Solicitud.objects.filter(
+                    becario=solicitud.becario, estado__in=['R', 'P']).exists():
                 return render(request, 'create_solicitud_excelencia.html', {
                     'form': form,
-                    'error': 'El becario ya tiene una solicitud pendiente en esta categoría.'
+                    'error': 'El becario ya tiene una solicitud pendiente.'
                 })
 
-            solicitud.save()
+            try:
+                with transaction.atomic():
+                    solicitud.save()
+            except IntegrityError:
+                # Backstop for a concurrent submission.
+                _delete_saved_files(solicitud)
+                return render(request, 'create_solicitud_excelencia.html', {
+                    'form': form,
+                    'error': 'El becario ya tiene una solicitud pendiente.'
+                })
             return redirect('becas')
         else:
             return render(request, 'create_solicitud_excelencia.html', {
@@ -442,14 +553,24 @@ def create_solicitud_especial(request):
             solicitud.becario = form.cleaned_data['becario']
             solicitud.estado = 'R'  # Set default estado to 'Recibida'
 
-            # Check if the becario has any other pending solicitud in estado 'R' or 'P'
-            if SolicitudEspecial.objects.filter(becario=solicitud.becario, estado__in=['R', 'P']).exists():
+            # One active (R/P) application per becario, across all types.
+            if Solicitud.objects.filter(
+                    becario=solicitud.becario, estado__in=['R', 'P']).exists():
                 return render(request, 'create_solicitud_especial.html', {
                     'form': form,
-                    'error': 'El becario ya tiene una solicitud pendiente en esta categoría.'
+                    'error': 'El becario ya tiene una solicitud pendiente.'
                 })
 
-            solicitud.save()
+            try:
+                with transaction.atomic():
+                    solicitud.save()
+            except IntegrityError:
+                # Backstop for a concurrent submission.
+                _delete_saved_files(solicitud)
+                return render(request, 'create_solicitud_especial.html', {
+                    'form': form,
+                    'error': 'El becario ya tiene una solicitud pendiente.'
+                })
             return redirect('becas')
         else:
             return render(request, 'create_solicitud_especial.html', {'form': form, 'error': 'Error en la solicitud'})
@@ -468,77 +589,54 @@ def download_file(request, file_path):
         FileResponse or HttpResponseForbidden: The file to be downloaded or a
                                                forbidden response.
     """
+    clean_file_path = file_path.rstrip('/')
     if not request.user.is_staff:
-        # Check if the file belongs to the current user (trabajador, becario, or solicitud)
-        allowed = False
-        try:
-            trabajador = getattr(request.user, 'trabajador', None)
-            clean_file_path = file_path.rstrip('/')
-            if trabajador:
-                # Check if it's the trabajador's own file
-                if trabajador.talon_pago_archivo and clean_file_path == trabajador.talon_pago_archivo.name:
-                    allowed = True
-
-                # Check if it's a file from their becarios
-                elif any(
-                    clean_file_path in [
-                        b.curp_archivo.name if b.curp_archivo else '',
-                        b.acta_nacimiento.name if b.acta_nacimiento else '',
-                    ]
-                    for b in trabajador.usuario.becario_set.all()
-                ):
-                    allowed = True
-
-                # Check if it's a file from their solicitudes
-                else:
-                    for becario in trabajador.usuario.becario_set.all():
-                        for solicitud in becario.solicitud_set.all():
-                            if solicitud.recibo_nomina and clean_file_path == solicitud.recibo_nomina.name:
-                                allowed = True
-                            if solicitud.ine and clean_file_path == solicitud.ine.name:
-                                allowed = True
-
-                            # Check subclasses explicitly
-                            if (
-                                hasattr(solicitud, 'solicitudaprovechamiento')
-                                and solicitud.solicitudaprovechamiento.boleta
-                                and clean_file_path == solicitud.solicitudaprovechamiento.boleta.name
-                            ):
-                                allowed = True
-                            elif (
-                                hasattr(solicitud, 'solicitudexcelencia')
-                                and solicitud.solicitudexcelencia.boleta
-                                and clean_file_path == solicitud.solicitudexcelencia.boleta.name
-                            ):
-                                allowed = True
-                            elif hasattr(solicitud, 'solicitudespecial'):
-                                especial = solicitud.solicitudespecial
-                                if (
-                                    (especial.certificado_medico
-                                     and clean_file_path == especial.certificado_medico.name)
-                                    or (especial.certificado_escolar
-                                        and clean_file_path == especial.certificado_escolar.name)
-                                ):
-                                    allowed = True
-        except Exception:
-            pass
+        trabajador = getattr(request.user, 'trabajador', None)
+        allowed = bool(trabajador) and (
+            (trabajador.talon_pago_archivo
+             and trabajador.talon_pago_archivo.name == clean_file_path)
+            or Becario.objects.filter(trabajador=request.user).filter(
+                Q(curp_archivo=clean_file_path)
+                | Q(acta_nacimiento=clean_file_path)
+            ).exists()
+            or Solicitud.objects.filter(
+                becario__trabajador=request.user
+            ).filter(
+                Q(recibo_nomina=clean_file_path) | Q(ine=clean_file_path)
+            ).exists()
+            or SolicitudAprovechamiento.objects.filter(
+                becario__trabajador=request.user,
+                boleta=clean_file_path,
+            ).exists()
+            or SolicitudExcelencia.objects.filter(
+                becario__trabajador=request.user,
+                boleta=clean_file_path,
+            ).exists()
+            or SolicitudEspecial.objects.filter(
+                becario__trabajador=request.user
+            ).filter(
+                Q(certificado_medico=clean_file_path)
+                | Q(certificado_escolar=clean_file_path)
+            ).exists()
+        )
 
         if not allowed:
             return HttpResponseForbidden("You do not have permission to access this file.")
 
-    normalized_path = os.path.normpath(file_path)
-    file_full_path = os.path.join(settings.MEDIA_ROOT, normalized_path)
-
-    # Resolve the real path to prevent directory traversal
-    real_path = os.path.realpath(file_full_path)
-
-    if not real_path.startswith(os.path.realpath(settings.MEDIA_ROOT)):
+    # default_storage resolves the name with safe_join, so a traversal
+    # attempt raises SuspiciousFileOperation instead of escaping MEDIA_ROOT.
+    try:
+        uploaded = default_storage.open(clean_file_path, 'rb')
+    except SuspiciousFileOperation:
         return HttpResponseForbidden("Invalid file path.")
-
-    if os.path.exists(real_path):
-        return FileResponse(open(real_path, 'rb'))
-    else:
+    except OSError:
         return HttpResponseForbidden("File not found.")
+
+    return FileResponse(
+        uploaded,
+        as_attachment=True,
+        filename=os.path.basename(clean_file_path),
+    )
 
 
 @login_required
@@ -572,11 +670,11 @@ def ver_solicitudes(request):
         HttpResponse: The rendered page with the list of applications.
     """
     solicitudes_normales = SolicitudAprovechamiento.objects.filter(
-        becario__trabajador=request.user)
+        becario__trabajador=request.user).select_related('becario')
     solicitudes_excelencia = SolicitudExcelencia.objects.filter(
-        becario__trabajador=request.user)
+        becario__trabajador=request.user).select_related('becario')
     solicitudes_especiales = SolicitudEspecial.objects.filter(
-        becario__trabajador=request.user)
+        becario__trabajador=request.user).select_related('becario')
     return render(request, 'ver_solicitudes.html', {
         'solicitudes_aprovechamiento': solicitudes_normales,
         'solicitudes_excelencia': solicitudes_excelencia,
@@ -698,7 +796,7 @@ def editar_becario(request, becario_id):
         return render(request, 'editar_becario.html', {
             'error': (
                 'Este becario tiene una solicitud en curso o aprobada. '
-                'No se puede editar. Por favor, crea un nuevo becario si es necesario.'
+                'No se puede editar. Contacta al administrador para corregir los datos.'
             ),
         })
 

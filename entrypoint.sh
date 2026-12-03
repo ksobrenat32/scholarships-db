@@ -4,15 +4,15 @@ set -e
 
 # This script sets up the environment for the Django application inside a Docker container.
 
-# RUN AS DEMO by default
-DEMO=${DEMO:-True}
+# Demo mode is opt-in only
+DEMO=${DEMO:-False}
+export DEMO
 
 # If DEMO mode is enabled, we use SQLite for the database.
-if [ "$DEMO" = "True" ]; then
+if [ "${DEMO,,}" = "true" ]; then
     echo "Running in DEMO mode."
 
     echo "Setting up the database..."
-    python manage.py makemigrations
     python manage.py migrate --noinput
 
     echo "Loading initial data..."
@@ -31,7 +31,8 @@ if [ "$DEMO" = "True" ]; then
 else
     echo "Running in production mode."
     # Get database configuration from environment variables
-    DATABASE_TYPE=${DATABASE_TYPE:-sqlite}
+    DATABASE_TYPE="${DATABASE_TYPE:-postgresql}"
+    export DATABASE_TYPE
     if [ "$DATABASE_TYPE" != "postgresql" ] && [ "$DATABASE_TYPE" != "sqlite" ]; then
         echo "Invalid DATABASE_TYPE. Expected 'postgresql' or 'sqlite', but got '$DATABASE_TYPE'."
         exit 1
@@ -63,11 +64,14 @@ else
     fi
 
     echo "Applying database migrations..."
-    python manage.py makemigrations
     python manage.py migrate --noinput
 
     echo "Loading initial data..."
-    python manage.py loaddata initial_data.json
+    # Only seed an empty database. Later fixture changes are applied
+    # explicitly so restarts do not overwrite admin edits; see CHANGELOG.md.
+    if ! python manage.py shell -c "from becas_sntsa.models import Seccion; raise SystemExit(0 if Seccion.objects.exists() else 1)"; then
+        python manage.py loaddata initial_data.json
+    fi
 fi
 
 echo "Collecting static files..."
@@ -77,5 +81,8 @@ PORT=${PORT:-8000}
 echo "Using port: $PORT"
 
 # Run the application
+# --preload imports settings once in the master: in demo mode SECRET_KEY is
+# generated per process, and the workers must share it to validate sessions,
+# CSRF tokens and email links.
 echo "Starting the application..."
-exec python -m gunicorn becas.wsgi:application --bind "0.0.0.0:$PORT"
+exec python -m gunicorn becas.wsgi:application --bind "0.0.0.0:$PORT" --workers 3 --threads 2 --preload
