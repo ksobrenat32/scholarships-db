@@ -90,6 +90,18 @@ class AuthViewsTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Formato de CURP inválido')
 
+    def test_signup_rejects_curp_that_validar_curp_rejects(self):
+        """The loose view regex used to accept this CURP; validar_curp does not."""
+        curp = 'ABCD000000HABCDE00'
+        response = self.client.post(reverse('signup'), {
+            'username': curp,
+            'password1': 'testpassword',
+            'password2': 'testpassword'
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('username', response.context['form'].errors)
+        self.assertFalse(User.objects.filter(username=curp).exists())
+
     def test_signup_view_post_weak_password(self):
         response = self.client.post(reverse('signup'), {
             'username': 'SAHM910101HDFLNAA4',

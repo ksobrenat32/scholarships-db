@@ -90,7 +90,7 @@ DEMO=True python manage.py check
   - **Fix:** pin `python-version: '3.13'` in the test workflow.
   - **Done when:** CI installs the requirements without compiling psycopg2.
 
-- [ ] **14. Use one CURP rule** — [views.py:116](becas_sntsa/views.py#L116), [forms.py:16-22](becas_sntsa/forms.py#L16-L22)
+- [x] **14. Use one CURP rule** — [views.py:116](becas_sntsa/views.py#L116), [forms.py:16-22](becas_sntsa/forms.py#L16-L22)
   - **Issue:** the signup regex is looser than `validar_curp`. `ABCD000000HABCDE00` registers but fails the app's own validation.
   - **Fix:** call `validar_curp` in `signup` and delete the view's regex.
   - **Done when:** signup rejects a CURP that `validar_curp` rejects.
