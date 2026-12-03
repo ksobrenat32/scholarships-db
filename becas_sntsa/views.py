@@ -123,7 +123,11 @@ def signup(request):
     except ValidationError:
         form.add_error('username', 'Formato de CURP inválido')
     if form.is_valid():
-        user = form.save()
+        try:
+            user = form.save()
+        except IntegrityError:
+            form.add_error('username', 'El usuario ya existe')
+            return render(request, 'signup.html', {'form': form})
         login(request, user)
         return redirect('create_trabajador')
     return render(request, 'signup.html', {'form': form})

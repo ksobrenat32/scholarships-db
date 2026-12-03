@@ -150,6 +150,18 @@ class AuthViewsTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('username', response.context['form'].errors)
 
+    def test_signup_duplicate_race_shows_an_error(self):
+        with patch('django.contrib.auth.forms.UserCreationForm.save',
+                   side_effect=IntegrityError):
+            response = self.client.post(reverse('signup'), {
+                'username': 'SAHM910101HDFLNAA5',
+                'password1': 'testpassword',
+                'password2': 'testpassword',
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('username', response.context['form'].errors)
+        self.assertContains(response, 'El usuario ya existe')
+
     def test_signin_view_get(self):
         response = self.client.get(reverse('signin'))
         self.assertEqual(response.status_code, 200)
