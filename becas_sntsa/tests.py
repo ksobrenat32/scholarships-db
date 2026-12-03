@@ -146,9 +146,16 @@ class AuthViewsTest(TestCase):
         self.client.login(
             username='SAHM910101HDFLNAA1',
             password='testpassword')
-        response = self.client.get(reverse('signout'))
+        response = self.client.post(reverse('signout'))
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, reverse('home'))
+
+    def test_signout_requires_post(self):
+        self.client.login(
+            username='SAHM910101HDFLNAA1',
+            password='testpassword')
+        response = self.client.get(reverse('signout'))
+        self.assertEqual(response.status_code, 405)
 
 
 class AccessControlTest(TestCase):

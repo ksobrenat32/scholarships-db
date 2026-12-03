@@ -55,7 +55,10 @@
                     <a class="nav-link" href="{% url 'editar_usuario' %}">Editar mis datos</a>
                 </li>
                 <li class="nav-item">
-                <a class="nav-link" href="{% url 'signout' %}">Cerrar sesión</a>
+                    <form method="post" action="{% url 'signout' %}">
+                        {% csrf_token %}
+                        <button type="submit" class="nav-link btn btn-link">Cerrar sesión</button>
+                    </form>
                 </li>
             {% else %}
                 <li class="nav-item">

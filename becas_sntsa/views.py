@@ -22,6 +22,7 @@ from becas_sntsa.models import (
     SolicitudExcelencia, SolicitudEspecial,
 )
 from django.http import HttpResponseForbidden, FileResponse, HttpResponse
+from django.views.decorators.http import require_POST
 from django.contrib.sites.shortcuts import get_current_site
 from django.core.cache import cache
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
@@ -127,6 +128,7 @@ def signup(request):
     return render(request, 'signup.html', {'form': form})
 
 
+@require_POST
 def signout(request):
     """
     Logs the user out and redirects to the home page.
