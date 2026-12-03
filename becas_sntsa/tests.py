@@ -2356,6 +2356,20 @@ class EditarUsuarioViewTest(TestCase):
         self.assertEqual(self.trabajador.pending_email, 'new@test.com')
         self.assertEqual(len(django_mail.outbox), 1)
 
+    def test_editar_usuario_email_failure_is_shown(self):
+        with patch('becas_sntsa.views.EmailMessage.send',
+                   side_effect=smtplib.SMTPException('smtp failure')):
+            response = self.client.post(reverse('editar_usuario'), {
+                'telefono': '1234567890',
+                'correo': 'new@test.com',
+                'talon_pago_archivo': SimpleUploadedFile("f3.txt", b"x"),
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response, 'Error al enviar el correo de verificación')
+        self.trabajador.refresh_from_db()
+        self.assertIsNone(self.trabajador.pending_email)
+
     def test_editar_usuario_invalid_form(self):
         """Submitting an invalid form re-renders with errors."""
         response = self.client.post(reverse('editar_usuario'), {

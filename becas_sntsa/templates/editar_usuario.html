@@ -12,6 +12,11 @@
 
                 <div class="card-body">
                     <p>Aquí puedes editar tu información de contacto. Para cualquier otro cambio, por favor contacta al administrador.</p>
+                    {% if error %}
+                    <div class="alert alert-danger" role="alert">
+                        {{ error }}
+                    </div>
+                    {% endif %}
                     <form method="post" enctype="multipart/form-data">
                         {% csrf_token %}
                         {{ form.as_p }}
