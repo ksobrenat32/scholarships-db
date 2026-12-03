@@ -41,9 +41,9 @@ def validar_telefono(value):
 
 
 def validar_nombre(value):
-    if not re.fullmatch(r'[A-Za-zÁÉÍÓÚáéíóúÑñ ]+', value):
+    if not re.fullmatch(r"[A-Za-zÁÉÍÓÚÜáéíóúüÑñ' .-]+", value):
         raise ValidationError(
-            'Solo se permiten letras, espacios y acentos.')
+            'Solo se permiten letras, espacios, puntos, guiones y apóstrofes.')
 
 
 class Seccion(models.Model):

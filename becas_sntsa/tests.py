@@ -17,9 +17,9 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 from django.utils import timezone
 from becas_sntsa.models import (
-    LoginAttempt, MAX_UPLOAD_SIZE, validar_tamano_archivo, Becario,
-    Trabajador, Seccion, Puesto, Jurisdiccion, LugarAdscripcion, Grado,
-    Solicitud, SolicitudAprovechamiento, SolicitudExcelencia,
+    LoginAttempt, MAX_UPLOAD_SIZE, validar_tamano_archivo, validar_nombre,
+    Becario, Trabajador, Seccion, Puesto, Jurisdiccion, LugarAdscripcion,
+    Grado, Solicitud, SolicitudAprovechamiento, SolicitudExcelencia,
     SolicitudEspecial,
 )
 from becas_sntsa.forms import (
@@ -69,6 +69,17 @@ class UploadSizeValidatorTest(TestCase):
     def test_allows_missing_stored_file(self):
         instance = Trabajador(talon_pago_archivo='missing-file.txt')
         validar_tamano_archivo(instance.talon_pago_archivo)
+
+
+class NameValidatorTest(TestCase):
+
+    def test_accepts_common_name_punctuation(self):
+        for name in ("María-José", "O'Connor", "Ma. de los Ángeles", "Müller"):
+            validar_nombre(name)
+
+    def test_rejects_digits(self):
+        with self.assertRaises(ValidationError):
+            validar_nombre('Ana123')
 
 
 class AuthViewsTest(TestCase):
