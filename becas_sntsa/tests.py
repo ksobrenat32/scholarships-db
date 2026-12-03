@@ -362,6 +362,30 @@ class CreationViewsTest(TestCase):
             Becario.objects.filter(
                 curp='SAHM050101HDFLNAA2').exists())
 
+    def test_create_solicitud_shows_field_errors(self):
+        becario = Becario.objects.create(
+            trabajador=self.user,
+            nombre='Test',
+            apellido_paterno='Becario',
+            curp='SAHM050101HDFLNAB3',
+            curp_archivo=SimpleUploadedFile("curp.txt", b"file_content"),
+            acta_nacimiento=SimpleUploadedFile("acta.txt", b"file_content")
+        )
+        data = {
+            'becario': becario.id,
+            'grado': self.grado.id,
+            'promedio': 11,
+            'boleta': SimpleUploadedFile("boleta.txt", b"x"),
+            'recibo_nomina': SimpleUploadedFile("recibo.txt", b"x"),
+            'ine': SimpleUploadedFile("ine.txt", b"x"),
+        }
+        response = self.client.post(
+            reverse('create_solicitud_aprovechamiento'), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'El promedio debe estar entre 6.0 y 10.0')
+        self.assertFalse(
+            SolicitudAprovechamiento.objects.filter(becario=becario).exists())
+
     def test_create_solicitud_aprovechamiento_view_post(self):
         becario = Becario.objects.create(
             trabajador=self.user,

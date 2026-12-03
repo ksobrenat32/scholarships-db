@@ -69,7 +69,7 @@ DEMO=True python manage.py check
   - **Fix:** remove the Makefile and point to `dev.sh`, or fix the path and stop deleting migrations.
   - **Done when:** a reset removes the real SQLite file and leaves migrations alone.
 
-- [ ] **10. Show form errors to users** — [create_trabajador.html:11-15](becas_sntsa/templates/create_trabajador.html#L11-L15), [create_solicitud_aprovechamiento.html:11-15](becas_sntsa/templates/create_solicitud_aprovechamiento.html#L11-L15)
+- [x] **10. Show form errors to users** — [create_trabajador.html:11-15](becas_sntsa/templates/create_trabajador.html#L11-L15), [create_solicitud_aprovechamiento.html:11-15](becas_sntsa/templates/create_solicitud_aprovechamiento.html#L11-L15)
   - **Issue:** the create templates render only a generic message; Django field errors are never printed. Submitting `promedio=11` or omitting `boleta` shows only "Error en la solicitud".
   - **Fix:** render `{{ form.non_field_errors }}` and each field's `{{ field.errors }}` (or use `{{ form.as_p }}`). Apply to the three solicitud forms, create_becario, and create_trabajador.
   - **Done when:** an invalid submission shows the specific reason.

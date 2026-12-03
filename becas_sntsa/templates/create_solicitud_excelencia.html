@@ -14,6 +14,8 @@
             </div>
             {% endif %}
 
+            {% include 'form_errors.html' %}
+
             <form method="POST" action="{% url 'create_solicitud_excelencia' %}" enctype="multipart/form-data" class="mt-4" id="solicitudNormalForm">
                 {% csrf_token %}
 
