@@ -453,6 +453,7 @@ class CreationViewsTest(TestCase):
         response = self.client.post(reverse('create_becario'), data)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Ya existe')
+        self.assertContains(response, 'contacta al administrador')
         self.assertEqual(Becario.objects.filter(curp=curp).count(), 1)
 
     def test_create_solicitud_shows_field_errors(self):

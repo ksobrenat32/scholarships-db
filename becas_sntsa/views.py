@@ -778,7 +778,7 @@ def editar_becario(request, becario_id):
         return render(request, 'editar_becario.html', {
             'error': (
                 'Este becario tiene una solicitud en curso o aprobada. '
-                'No se puede editar. Por favor, crea un nuevo becario si es necesario.'
+                'No se puede editar. Contacta al administrador para corregir los datos.'
             ),
         })
 

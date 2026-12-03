@@ -79,11 +79,11 @@ The three scholarship subtypes:
 
 ### Duplicate application check: DB vs app-level
 
-The `UniqueConstraint` on `Solicitud` blocks any second application with `estado` `R` or `P` for the same becario, across all scholarship types. **Each creation view** also pre-checks for duplicates of its own type and catches `IntegrityError` (inside a savepoint) as the backstop for races and cross-type duplicates. This means a becario can have only one active application (R or P) at a time.
+The `UniqueConstraint` on `Solicitud` blocks any second application with `estado` `R` or `P` for the same becario, across all scholarship types. **Each creation view** also pre-checks for duplicates across all types and catches `IntegrityError` (inside a savepoint) as the backstop for races. This means a becario can have only one active application (R or P) at a time.
 
 ### Becario editing restriction
 
-A becario can only be edited if they have **no** solicitudes with estado `R`, `P`, or `T` (see [becas_sntsa/views.py:668-672](becas_sntsa/views.py#L668-L672)). If they have an active or approved application, the user must create a new becario instead.
+A becario can only be edited if they have **no** solicitudes with estado `R`, `P`, or `T` (see [becas_sntsa/views.py](becas_sntsa/views.py)). If they have an active or approved application, the user must contact an administrator to correct the data; CURPs are globally unique, so creating a second profile for the same child is rejected.
 
 ### Views (function-based with custom decorators)
 

@@ -69,6 +69,13 @@ class BecarioCreateForm(ModelForm):
         if curp:
             curp = curp.upper()
             validar_curp(curp)
+            existing = Becario.objects.filter(curp=curp)
+            if self.instance.pk:
+                existing = existing.exclude(pk=self.instance.pk)
+            if existing.exists():
+                raise ValidationError(
+                    'Ya existe un becario con esta CURP. Si el becario ya '
+                    'está registrado por otro tutor, contacta al administrador.')
         return curp
 
 
@@ -109,6 +116,13 @@ class BecarioEditForm(ModelForm):
         if curp:
             curp = curp.upper()
             validar_curp(curp)
+            existing = Becario.objects.filter(curp=curp)
+            if self.instance.pk:
+                existing = existing.exclude(pk=self.instance.pk)
+            if existing.exists():
+                raise ValidationError(
+                    'Ya existe un becario con esta CURP. Si el becario ya '
+                    'está registrado por otro tutor, contacta al administrador.')
         return curp
 
 
