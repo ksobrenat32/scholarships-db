@@ -456,8 +456,10 @@ FILE_FIELDS_BY_MODEL = {
 
 @receiver(post_delete)
 def delete_files_on_delete(sender, instance, **kwargs):
-    """Removes uploaded files when their row is deleted."""
+    """Removes uploaded files once the delete transaction commits."""
     for field_name in FILE_FIELDS_BY_MODEL.get(sender.__name__, []):
         field_file = getattr(instance, field_name)
         if field_file:
-            field_file.delete(save=False)
+            storage, name = field_file.storage, field_file.name
+            transaction.on_commit(
+                lambda storage=storage, name=name: storage.delete(name))

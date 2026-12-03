@@ -9,7 +9,7 @@ from datetime import timedelta
 from unittest.mock import patch
 from packaging.version import parse
 from django.conf import settings
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.test import TestCase, override_settings
@@ -675,7 +675,8 @@ class FileCleanupTest(TestCase):
 
     def test_delete_trabajador_removes_talon(self):
         path = self.trabajador.talon_pago_archivo.path
-        self.trabajador.delete()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.trabajador.delete()
         self.assertFalse(os.path.exists(path))
 
     def test_delete_becario_cascades_to_solicitud_files(self):
@@ -693,9 +694,18 @@ class FileCleanupTest(TestCase):
             solicitud.recibo_nomina.path,
             solicitud.ine.path,
         ]
-        self.becario.delete()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.becario.delete()
         for path in paths:
             self.assertFalse(os.path.exists(path))
+
+    def test_rolled_back_delete_keeps_files(self):
+        path = self.trabajador.talon_pago_archivo.path
+        with self.assertRaises(RuntimeError):
+            with transaction.atomic():
+                self.trabajador.delete()
+                raise RuntimeError('force rollback')
+        self.assertTrue(os.path.exists(path))
 
 
 class GenerateUsersCommandTest(TestCase):
