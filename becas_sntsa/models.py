@@ -9,6 +9,8 @@ import smtplib
 from urllib.parse import urlparse
 from django.db import models, transaction
 from django.db.models import Q
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -436,3 +438,22 @@ class SolicitudEspecial(Solicitud):
             str: A summary of the application.
         """
         return "{} - {} - {}".format(self.becario, self.fecha_solicitud, self.estado)
+
+
+FILE_FIELDS_BY_MODEL = {
+    'Trabajador': ['talon_pago_archivo'],
+    'Becario': ['curp_archivo', 'acta_nacimiento'],
+    'Solicitud': ['recibo_nomina', 'ine'],
+    'SolicitudAprovechamiento': ['boleta'],
+    'SolicitudExcelencia': ['boleta'],
+    'SolicitudEspecial': ['certificado_medico', 'certificado_escolar'],
+}
+
+
+@receiver(post_delete)
+def delete_files_on_delete(sender, instance, **kwargs):
+    """Removes uploaded files when their row is deleted."""
+    for field_name in FILE_FIELDS_BY_MODEL.get(sender.__name__, []):
+        field_file = getattr(instance, field_name)
+        if field_file:
+            field_file.delete(save=False)

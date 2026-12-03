@@ -111,7 +111,7 @@ DEMO=True python manage.py check
   - **Fix:** point `MEDIA_ROOT` at a `tempfile.mkdtemp()` directory for the tests and remove it afterwards.
   - **Done when:** `media/` gains no files after a test run.
 
-- [ ] **18. Delete documents when their records are deleted or replaced** — [models.py:145](becas_sntsa/models.py#L145), [views.py:258-259](becas_sntsa/views.py#L258-L259)
+- [x] **18. Delete documents when their records are deleted or replaced** — [models.py:145](becas_sntsa/models.py#L145), [views.py:258-259](becas_sntsa/views.py#L258-L259)
   - **Issue:** Django does not delete files on row deletion, and the views do not delete old files on replace. The email-failure rollback deletes the `Trabajador` but leaves the payroll stub; old INE, CURP, and medical certificates stay on disk.
   - **Fix:** a `post_delete` hook for the file models, and delete the old file when an edit view replaces it.
   - **Done when:** deleting a row removes its files and replacing a file removes the previous one.

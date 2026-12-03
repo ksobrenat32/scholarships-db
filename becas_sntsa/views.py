@@ -654,6 +654,21 @@ def ver_solicitudes(request):
     })
 
 
+def _old_file_refs(instance, field_names):
+    return [
+        (field_name, getattr(instance, field_name).storage,
+         getattr(instance, field_name).name)
+        for field_name in field_names
+        if getattr(instance, field_name)
+    ]
+
+
+def _delete_replaced_files(instance, old_files):
+    for field_name, storage, old_name in old_files:
+        if getattr(instance, field_name).name != old_name:
+            storage.delete(old_name)
+
+
 @login_required
 @trabajador_required
 def editar_usuario(request):
@@ -675,6 +690,7 @@ def editar_usuario(request):
         return render(request, 'editar_usuario.html', {'form': form})
     elif request.method == 'POST':
         old_email = trabajador.correo
+        old_files = _old_file_refs(trabajador, ['talon_pago_archivo'])
         form = TrabajadorEditForm(
             request.POST, request.FILES, instance=trabajador)
         if form.is_valid():
@@ -686,6 +702,7 @@ def editar_usuario(request):
                 trabajador.correo = old_email
                 trabajador.pending_email = new_email
                 trabajador.save()
+                _delete_replaced_files(trabajador, old_files)
 
                 user = request.user
 
@@ -720,6 +737,7 @@ def editar_usuario(request):
                 return render(request, 'espera_verificacion_nuevo_email.html')
 
             trabajador.save()
+            _delete_replaced_files(trabajador, old_files)
             return redirect('becas')
         else:
             return render(request, 'editar_usuario.html', {'form': form})
@@ -776,9 +794,12 @@ def editar_becario(request, becario_id):
         form = BecarioEditForm(instance=becario)
         return render(request, 'editar_becario.html', {'form': form, 'becario': becario})
     elif request.method == 'POST':
+        old_files = _old_file_refs(
+            becario, ['curp_archivo', 'acta_nacimiento'])
         form = BecarioEditForm(request.POST, request.FILES, instance=becario)
         if form.is_valid():
             form.save()
+            _delete_replaced_files(becario, old_files)
             return redirect('ver_becarios')
         else:
             return render(request, 'editar_becario.html', {'form': form, 'becario': becario})

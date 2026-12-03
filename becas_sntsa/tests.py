@@ -637,6 +637,57 @@ class DownloadFileViewTest(TestCase):
             os.remove(file_path)
 
 
+class FileCleanupTest(TestCase):
+    """Deleting rows removes their uploaded files."""
+
+    def setUp(self):
+        self.seccion = Seccion.objects.create(numero=1)
+        self.puesto = Puesto.objects.create(clave='P1')
+        self.jurisdiccion = Jurisdiccion.objects.create(clave='J1')
+        self.lugar = LugarAdscripcion.objects.create(nombre='L1')
+        self.grado = Grado.objects.create(clave='G1', nombre='Grado 1')
+        self.user = User.objects.create_user(
+            username='SAHM910101HDFLNAB0', password='pass')
+        self.trabajador = Trabajador.objects.create(
+            usuario=self.user, nombre='A', apellido_paterno='B',
+            talon_pago_archivo=SimpleUploadedFile("f.txt", b"x"),
+            telefono='1234567890', correo='a@b.com',
+            seccion=self.seccion, puesto=self.puesto,
+            jurisdiccion=self.jurisdiccion, lugar_adscripcion=self.lugar,
+            aprobado=True,
+        )
+        self.becario = Becario.objects.create(
+            trabajador=self.user, nombre='B', apellido_paterno='X',
+            curp='SAHM910101HDFLNAB1',
+            curp_archivo=SimpleUploadedFile("c.txt", b"x"),
+            acta_nacimiento=SimpleUploadedFile("a.txt", b"x"),
+        )
+
+    def test_delete_trabajador_removes_talon(self):
+        path = self.trabajador.talon_pago_archivo.path
+        self.trabajador.delete()
+        self.assertFalse(os.path.exists(path))
+
+    def test_delete_becario_cascades_to_solicitud_files(self):
+        solicitud = SolicitudAprovechamiento.objects.create(
+            becario=self.becario, grado=self.grado, promedio=9.0,
+            boleta=SimpleUploadedFile("b.txt", b"x"),
+            recibo_nomina=SimpleUploadedFile("r.txt", b"x"),
+            ine=SimpleUploadedFile("i.txt", b"x"),
+            estado='R',
+        )
+        paths = [
+            self.becario.curp_archivo.path,
+            self.becario.acta_nacimiento.path,
+            solicitud.boleta.path,
+            solicitud.recibo_nomina.path,
+            solicitud.ine.path,
+        ]
+        self.becario.delete()
+        for path in paths:
+            self.assertFalse(os.path.exists(path))
+
+
 class DjangoVersionTest(TestCase):
     def test_django_version(self):
         """
@@ -2191,6 +2242,19 @@ class EditarUsuarioViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'editar_usuario.html')
 
+    def test_editar_usuario_replaces_talon_file(self):
+        old_path = self.trabajador.talon_pago_archivo.path
+        response = self.client.post(reverse('editar_usuario'), {
+            'telefono': '9999999999',
+            'correo': 'old@test.com',
+            'talon_pago_archivo': SimpleUploadedFile("f2.txt", b"x"),
+        })
+        self.assertEqual(response.status_code, 302)
+        self.trabajador.refresh_from_db()
+        self.assertFalse(os.path.exists(old_path))
+        self.assertTrue(
+            os.path.exists(self.trabajador.talon_pago_archivo.path))
+
 
 class EditarBecarioViewTest(TestCase):
     """Integration tests for the editar_becario view."""
@@ -2242,6 +2306,26 @@ class EditarBecarioViewTest(TestCase):
         self.assertTemplateUsed(response, 'ver_becarios.html')
         self.becario.refresh_from_db()
         self.assertEqual(self.becario.nombre, 'Updated')
+
+    def test_editar_becario_replaces_files(self):
+        old_curp = self.becario.curp_archivo.path
+        old_acta = self.becario.acta_nacimiento.path
+        response = self.client.post(
+            reverse('editar_becario', args=[self.becario.id]),
+            {
+                'nombre': 'Updated',
+                'apellido_paterno': 'Name',
+                'curp': 'SAHM910101HDFLNA43',
+                'curp_archivo': SimpleUploadedFile("c2.txt", b"x"),
+                'acta_nacimiento': SimpleUploadedFile("a2.txt", b"x"),
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.becario.refresh_from_db()
+        self.assertFalse(os.path.exists(old_curp))
+        self.assertFalse(os.path.exists(old_acta))
+        self.assertTrue(os.path.exists(self.becario.curp_archivo.path))
+        self.assertTrue(os.path.exists(self.becario.acta_nacimiento.path))
 
     def test_editar_becario_blocked_with_active_solicitud(self):
         """Should be blocked when the becario has a solicitud with estado in ['R', 'P', 'T']."""
