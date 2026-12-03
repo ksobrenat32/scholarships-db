@@ -229,6 +229,9 @@ def create_trabajador(request):
     Returns:
         HttpResponse: The rendered form page or a redirect to the 'becas' page.
     """
+    if getattr(request.user, 'trabajador', None):
+        return redirect('becas')
+
     if request.method == 'GET':
         return render(request, 'create_trabajador.html', {'form': TrabajadorCreateForm()})
     elif request.method == 'POST':

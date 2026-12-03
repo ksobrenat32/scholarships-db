@@ -127,7 +127,7 @@ Tests live in a single file: [becas_sntsa/tests.py](becas_sntsa/tests.py). Key p
 ### Key patterns
 
 - Usernames must be valid CURPs (validated on signup). Passwords go through Django's default validators.
-- File fields: `talon_pago/`, `curp/`, `acta_nacimiento/`, `recibo_nomina/`, `ine/`, `boleta/`, `certificado_medico/`, `certificado_escolar/` — all under `media/`.
+- File fields: `talon_pago/`, `curp/`, `acta_nacimiento/`, `recibo_nomina/`, `ine/`, `boleta/`, `certificado_medico/`, `certificado_escolar/` — all under `media/`. Every upload is capped at 10 MB by `validar_tamano_archivo`.
 - Admin interface: `TrabajadorAdmin` searches by username, filters by approval/assignment/jurisdiction. `SolicitudAdmin` includes a custom `get_trabajador` link back to the worker's admin page. `Jurisdiccion` is NOT registered in admin.
 - Custom template tag: `add_class` filter in `templatetags/form_tags.py`.
 - CURP validation regex is defined in both `forms.py` (`validar_curp`) and `views.py` (`signup`). They must be kept in sync.

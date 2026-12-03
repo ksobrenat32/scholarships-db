@@ -271,13 +271,9 @@ class CreationViewsTest(TestCase):
             password='testpassword')
 
     def test_create_trabajador_view_get(self):
-        # This user already has a trabajador, so it should not show the page, but redirect.
-        # But the view does not check if a trabajador already exists.
-        # It's a bug in the view, but the test will reflect the current
-        # behavior.
+        # This user already has a trabajador, so the view redirects to becas.
         response = self.client.get(reverse('create_trabajador'))
-        self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, 'create_trabajador.html')
+        self.assertRedirects(response, reverse('becas'))
 
         # A new user without trabajador
         user2 = User.objects.create_user(  # noqa: F841
@@ -314,6 +310,42 @@ class CreationViewsTest(TestCase):
             reverse('create_trabajador'), data, follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertTrue(Trabajador.objects.filter(usuario=user2).exists())
+
+    def test_create_trabajador_duplicate_writes_no_file(self):
+        talon_dir = os.path.join(settings.MEDIA_ROOT, 'talon_pago')
+        before = set(os.listdir(talon_dir))
+        data = {
+            'nombre': 'Dup',
+            'apellido_paterno': 'Trabajador',
+            'telefono': '1112223333',
+            'correo': 'dup@test.com',
+            'seccion': self.seccion.id,
+            'puesto': self.puesto.id,
+            'jurisdiccion': self.jurisdiccion.id,
+            'lugar_adscripcion': self.lugar.id,
+            'talon_pago_archivo': SimpleUploadedFile("dup.txt", b"x"),
+        }
+        response = self.client.post(reverse('create_trabajador'), data)
+        self.assertRedirects(response, reverse('becas'))
+        self.assertEqual(set(os.listdir(talon_dir)), before)
+        self.assertEqual(
+            Trabajador.objects.filter(usuario=self.user).count(), 1)
+
+    def test_create_becario_rejects_oversized_upload(self):
+        oversized = SimpleUploadedFile(
+            "big.pdf", b"x" * (10 * 1024 * 1024 + 1))
+        data = {
+            'nombre': 'Big',
+            'apellido_paterno': 'File',
+            'curp': 'SAHM050101HDFLNAB2',
+            'curp_archivo': oversized,
+            'acta_nacimiento': SimpleUploadedFile("acta.txt", b"x"),
+        }
+        response = self.client.post(reverse('create_becario'), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('curp_archivo', response.context['form'].errors)
+        self.assertFalse(
+            Becario.objects.filter(curp='SAHM050101HDFLNAB2').exists())
 
     def test_create_becario_view_post(self):
         data = {

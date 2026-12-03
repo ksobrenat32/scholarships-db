@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 from django.db import models, transaction
 from django.db.models import Q
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.core.mail import EmailMessage
 from django.template.loader import render_to_string
@@ -18,6 +19,13 @@ from django.conf import settings
 # Create your models here.
 
 logger = logging.getLogger(__name__)
+
+MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
+
+
+def validar_tamano_archivo(archivo):
+    if archivo.size > MAX_UPLOAD_SIZE:
+        raise ValidationError('El archivo no debe superar los 10 MB.')
 
 
 class Seccion(models.Model):
@@ -142,7 +150,8 @@ class Trabajador(models.Model):
     nombre = models.CharField(max_length=128)
     apellido_paterno = models.CharField(max_length=128)
     apellido_materno = models.CharField(max_length=128, null=True, blank=True)
-    talon_pago_archivo = models.FileField(upload_to='talon_pago/')
+    talon_pago_archivo = models.FileField(
+        upload_to='talon_pago/', validators=[validar_tamano_archivo])
 
     telefono = models.CharField(max_length=10)
     correo = models.EmailField()
@@ -222,9 +231,11 @@ class Becario(models.Model):
     apellido_paterno = models.CharField(max_length=128)
     apellido_materno = models.CharField(max_length=128, null=True, blank=True)
     curp = models.CharField(max_length=18)
-    curp_archivo = models.FileField(upload_to='curp/')
+    curp_archivo = models.FileField(
+        upload_to='curp/', validators=[validar_tamano_archivo])
 
-    acta_nacimiento = models.FileField(upload_to='acta_nacimiento/')
+    acta_nacimiento = models.FileField(
+        upload_to='acta_nacimiento/', validators=[validar_tamano_archivo])
 
     def __str__(self):
         """
@@ -282,9 +293,11 @@ class Solicitud(models.Model):
     # Added automatically
     fecha_solicitud = models.DateField(default=timezone.now)
     # Of the Trabajador
-    recibo_nomina = models.FileField(upload_to='recibo_nomina/')
+    recibo_nomina = models.FileField(
+        upload_to='recibo_nomina/', validators=[validar_tamano_archivo])
     # Of the Trabajador
-    ine = models.FileField(upload_to='ine/')
+    ine = models.FileField(
+        upload_to='ine/', validators=[validar_tamano_archivo])
     ESTADO_CHOICES = [
         ('R', 'Solicitud recibida'),
         ('E', 'Error en documentos, revisar notas'),
@@ -358,7 +371,8 @@ class SolicitudAprovechamiento(Solicitud):
     grado = models.ForeignKey(Grado, on_delete=models.CASCADE)
     # From 6 to 10
     promedio = models.FloatField()
-    boleta = models.FileField(upload_to='boleta/')
+    boleta = models.FileField(
+        upload_to='boleta/', validators=[validar_tamano_archivo])
 
     def __str__(self):
         """
@@ -383,7 +397,8 @@ class SolicitudExcelencia(Solicitud):
     grado = models.ForeignKey(Grado, on_delete=models.CASCADE)
     # From 6 to 10
     promedio = models.FloatField()
-    boleta = models.FileField(upload_to='boleta/')
+    boleta = models.FileField(
+        upload_to='boleta/', validators=[validar_tamano_archivo])
     carrera = models.CharField(max_length=128)
 
     def __str__(self):
@@ -408,9 +423,10 @@ class SolicitudEspecial(Solicitud):
     """
     diagnostico_medico = models.CharField(max_length=128)
     tipo_educacion = models.CharField(max_length=128)
-    certificado_medico = models.FileField(upload_to='certificado_medico/')
+    certificado_medico = models.FileField(
+        upload_to='certificado_medico/', validators=[validar_tamano_archivo])
     certificado_escolar = models.FileField(
-        upload_to='certificado_escolar/')
+        upload_to='certificado_escolar/', validators=[validar_tamano_archivo])
 
     def __str__(self):
         """

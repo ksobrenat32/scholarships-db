@@ -54,7 +54,7 @@ DEMO=True python manage.py check
   - **Fix:** change the unique rule to `Q(estado__in=['R', 'P'])`, add the migration, and handle `IntegrityError` in the three create views.
   - **Done when:** a second `R` application for the same child is rejected, and the existing test is updated.
 
-- [ ] **7. Cap upload size and stop files being written on failed saves** — [views.py:219-234](becas_sntsa/views.py#L219-L234)
+- [x] **7. Cap upload size and stop files being written on failed saves** — [views.py:219-234](becas_sntsa/views.py#L219-L234)
   - **Issue:** no size or type validators exist; `create_trabajador` does not stop a user who already has a profile. I verified a second post leaves a file in `media/talon_pago/` even though the insert fails. Any logged-in user can fill the disk.
   - **Fix:** redirect to `becas` when `request.user.trabajador` exists; add a max-size validator (for example 10 MB) to the file fields.
   - **Done when:** a duplicate create writes no file and an oversized upload is rejected.
