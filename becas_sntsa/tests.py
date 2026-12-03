@@ -10,6 +10,7 @@ from packaging.version import parse
 from django.conf import settings
 from django.db import IntegrityError
 from django.core.exceptions import ValidationError
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -53,6 +54,7 @@ class BecarioModelTest(TestCase):
 class AuthViewsTest(TestCase):
 
     def setUp(self):
+        cache.clear()
         self.user = User.objects.create_user(
             username='SAHM910101HDFLNAA1', password='testpassword')
 
@@ -608,6 +610,9 @@ class DjangoVersionTest(TestCase):
 
 
 class HttpsSettingsTest(TestCase):
+    def setUp(self):
+        cache.clear()
+
     @override_settings(
         SECURE_SSL_REDIRECT=True,
         SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'),
@@ -641,6 +646,41 @@ class HttpsSettingsTest(TestCase):
             'password': 'testpassword',
         })
         self.assertTrue(response.cookies['sessionid']['secure'])
+
+
+class SigninRateLimitTest(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(
+            username='SAHM910101HDFLNAB9', password='testpassword')
+
+    def _fail_login(self):
+        self.client.post(reverse('signin'), {
+            'username': self.user.username,
+            'password': 'wrongpassword',
+        })
+
+    def test_sixth_attempt_is_blocked(self):
+        for _ in range(5):
+            self._fail_login()
+        response = self.client.post(reverse('signin'), {
+            'username': self.user.username,
+            'password': 'testpassword',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Demasiados intentos')
+        self.assertIsNone(self.client.session.get('_auth_user_id'))
+
+    def test_block_expires(self):
+        for _ in range(5):
+            self._fail_login()
+        cache.clear()  # Simulates the 15-minute expiry.
+        response = self.client.post(reverse('signin'), {
+            'username': self.user.username,
+            'password': 'testpassword',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse('becas'))
 
 
 class PasswordChangeTest(TestCase):
@@ -707,6 +747,7 @@ class TrabajadorNotificationEmailTest(TestCase):
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class EmailVerificationViewTest(TestCase):
     def setUp(self):
+        cache.clear()
         self.seccion = Seccion.objects.create(numero=1)
         self.puesto = Puesto.objects.create(clave='P1')
         self.jurisdiccion = Jurisdiccion.objects.create(clave='J1')

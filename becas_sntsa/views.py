@@ -22,6 +22,7 @@ from becas_sntsa.models import (
 )
 from django.http import HttpResponseForbidden, FileResponse, HttpResponse
 from django.contrib.sites.shortcuts import get_current_site
+from django.core.cache import cache
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
 from django.contrib.auth.tokens import default_token_generator
@@ -139,6 +140,33 @@ def signout(request):
     return redirect('home')
 
 
+# shortcut: default cache is per worker; use a shared cache backend if the
+# limit must apply across gunicorn workers.
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_LOCKOUT_SECONDS = 15 * 60
+
+
+def _login_attempt_keys(request):
+    keys = ['login_fail_ip:%s' % request.META.get('REMOTE_ADDR', '')]
+    username = request.POST.get('username', '')
+    if username:
+        keys.append('login_fail_user:%s' % username)
+    return keys
+
+
+def _login_blocked(keys):
+    return any(cache.get(key, 0) >= LOGIN_MAX_ATTEMPTS for key in keys)
+
+
+def _record_login_failure(keys):
+    for key in keys:
+        if not cache.add(key, 1, LOGIN_LOCKOUT_SECONDS):
+            try:
+                cache.incr(key)
+            except ValueError:
+                cache.set(key, 1, LOGIN_LOCKOUT_SECONDS)
+
+
 def signin(request):
     """
     Handles user login.
@@ -155,10 +183,20 @@ def signin(request):
     if request.method == 'GET':
         return render(request, 'signin.html', {'form': AuthenticationForm()})
 
+    attempt_keys = _login_attempt_keys(request)
+    if _login_blocked(attempt_keys):
+        return render(request, 'signin.html', {
+            'form': AuthenticationForm(),
+            'error': 'Demasiados intentos. Inténtalo de nuevo en 15 minutos.',
+        })
+
     form = AuthenticationForm(request, data=request.POST)
     if form.is_valid():
+        cache.delete('login_fail_user:%s' % request.POST.get('username', ''))
         login(request, form.get_user())
         return redirect('becas')
+
+    _record_login_failure(attempt_keys)
 
     # Give inactive accounts a way to get a fresh activation link.
     resend_message = None

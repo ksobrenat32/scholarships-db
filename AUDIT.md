@@ -95,7 +95,7 @@ DEMO=True python manage.py check
   - **Fix:** call `validar_curp` in `signup` and delete the view's regex.
   - **Done when:** signup rejects a CURP that `validar_curp` rejects.
 
-- [ ] **15. Rate-limit sign-in** — [views.py:162-187](becas_sntsa/views.py#L162-L187)
+- [x] **15. Rate-limit sign-in** — [views.py:162-187](becas_sntsa/views.py#L162-L187)
   - **Issue:** unlimited password guesses on a public form. Usernames are CURPs derived from name, birth date, and state, so they are guessable or discoverable.
   - **Fix:** a small cache counter that blocks a username or IP for 15 minutes after five failures.
   - **Done when:** the sixth failed attempt is blocked and the block expires.
