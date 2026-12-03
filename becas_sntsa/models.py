@@ -10,7 +10,7 @@ import smtplib
 from urllib.parse import urlparse
 from django.db import models, transaction
 from django.db.models import Q
-from django.db.models.signals import post_delete
+from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
@@ -444,21 +444,45 @@ class LoginAttempt(models.Model):
         return "{} ({})".format(self.key, self.count)
 
 
-FILE_FIELDS_BY_MODEL = {
-    'Trabajador': ['talon_pago_archivo'],
-    'Becario': ['curp_archivo', 'acta_nacimiento'],
-    'Solicitud': ['recibo_nomina', 'ine'],
-    'SolicitudAprovechamiento': ['boleta'],
-    'SolicitudExcelencia': ['boleta'],
-    'SolicitudEspecial': ['certificado_medico', 'certificado_escolar'],
-}
+def _file_fields(instance):
+    return [field for field in instance._meta.fields
+            if isinstance(field, models.FileField)]
+
+
+@receiver(pre_save)
+def remember_replaced_files(sender, instance, **kwargs):
+    """Remembers the stored files so post_save can delete replaced ones."""
+    instance._old_file_names = {}
+    if not instance.pk:
+        return
+    field_names = [field.name for field in _file_fields(instance)]
+    if not field_names:
+        return
+    old = sender.objects.filter(pk=instance.pk).values(*field_names).first()
+    if old:
+        instance._old_file_names = {
+            name: value for name, value in old.items() if value}
+
+
+@receiver(post_save)
+def delete_replaced_files(sender, instance, **kwargs):
+    """Deletes replaced files once the save transaction commits."""
+    for field_name, old_name in getattr(
+            instance, '_old_file_names', {}).items():
+        field_file = getattr(instance, field_name)
+        if field_file.name != old_name:
+            storage = field_file.storage
+            transaction.on_commit(
+                lambda storage=storage, name=old_name: storage.delete(name))
+    if hasattr(instance, '_old_file_names'):
+        del instance._old_file_names
 
 
 @receiver(post_delete)
 def delete_files_on_delete(sender, instance, **kwargs):
     """Removes uploaded files once the delete transaction commits."""
-    for field_name in FILE_FIELDS_BY_MODEL.get(sender.__name__, []):
-        field_file = getattr(instance, field_name)
+    for field in _file_fields(instance):
+        field_file = getattr(instance, field.name)
         if field_file:
             storage, name = field_file.storage, field_file.name
             transaction.on_commit(

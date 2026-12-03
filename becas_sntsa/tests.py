@@ -707,6 +707,26 @@ class FileCleanupTest(TestCase):
                 raise RuntimeError('force rollback')
         self.assertTrue(os.path.exists(path))
 
+    def test_replaced_file_is_deleted_on_save(self):
+        old_path = self.trabajador.talon_pago_archivo.path
+        self.trabajador.talon_pago_archivo = SimpleUploadedFile(
+            "new.txt", b"y")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.trabajador.save()
+        self.assertFalse(os.path.exists(old_path))
+        self.assertTrue(
+            os.path.exists(self.trabajador.talon_pago_archivo.path))
+
+    def test_rolled_back_replacement_keeps_old_file(self):
+        old_path = self.trabajador.talon_pago_archivo.path
+        self.trabajador.talon_pago_archivo = SimpleUploadedFile(
+            "new2.txt", b"y")
+        with self.assertRaises(RuntimeError):
+            with transaction.atomic():
+                self.trabajador.save()
+                raise RuntimeError('force rollback')
+        self.assertTrue(os.path.exists(old_path))
+
 
 class GenerateUsersCommandTest(TestCase):
     def test_generate_users_keeps_one_active_solicitud_per_becario(self):
@@ -2300,11 +2320,12 @@ class EditarUsuarioViewTest(TestCase):
 
     def test_editar_usuario_replaces_talon_file(self):
         old_path = self.trabajador.talon_pago_archivo.path
-        response = self.client.post(reverse('editar_usuario'), {
-            'telefono': '9999999999',
-            'correo': 'old@test.com',
-            'talon_pago_archivo': SimpleUploadedFile("f2.txt", b"x"),
-        })
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse('editar_usuario'), {
+                'telefono': '9999999999',
+                'correo': 'old@test.com',
+                'talon_pago_archivo': SimpleUploadedFile("f2.txt", b"x"),
+            })
         self.assertEqual(response.status_code, 302)
         self.trabajador.refresh_from_db()
         self.assertFalse(os.path.exists(old_path))
@@ -2366,16 +2387,17 @@ class EditarBecarioViewTest(TestCase):
     def test_editar_becario_replaces_files(self):
         old_curp = self.becario.curp_archivo.path
         old_acta = self.becario.acta_nacimiento.path
-        response = self.client.post(
-            reverse('editar_becario', args=[self.becario.id]),
-            {
-                'nombre': 'Updated',
-                'apellido_paterno': 'Name',
-                'curp': 'SAHM910101HDFLNA43',
-                'curp_archivo': SimpleUploadedFile("c2.txt", b"x"),
-                'acta_nacimiento': SimpleUploadedFile("a2.txt", b"x"),
-            },
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                reverse('editar_becario', args=[self.becario.id]),
+                {
+                    'nombre': 'Updated',
+                    'apellido_paterno': 'Name',
+                    'curp': 'SAHM910101HDFLNA43',
+                    'curp_archivo': SimpleUploadedFile("c2.txt", b"x"),
+                    'acta_nacimiento': SimpleUploadedFile("a2.txt", b"x"),
+                },
+            )
         self.assertEqual(response.status_code, 302)
         self.becario.refresh_from_db()
         self.assertFalse(os.path.exists(old_curp))
