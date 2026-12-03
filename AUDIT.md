@@ -85,7 +85,7 @@ DEMO=True python manage.py check
   - **Depends on:** items 3 (fixed `SECRET_KEY`) and 6 (database rule against duplicate applications).
   - **Done when:** a slow upload does not block a second request.
 
-- [ ] **13. Pin the CI Python version** — [test.yml:21](.github/workflows/test.yml#L21), [requirements.txt:6](requirements.txt#L6), [Dockerfile:2](Dockerfile#L2)
+- [x] **13. Pin the CI Python version** — [test.yml:21](.github/workflows/test.yml#L21), [requirements.txt:6](requirements.txt#L6), [Dockerfile:2](Dockerfile#L2)
   - **Issue:** the workflow asks for `'3.x'` (today 3.15), but `psycopg2-binary==2.9.11` has no 3.15 wheel. pip falls back to a source build, which fails without `pg_config` (verified locally). The Docker image pins 3.13.
   - **Fix:** pin `python-version: '3.13'` in the test workflow.
   - **Done when:** CI installs the requirements without compiling psycopg2.
