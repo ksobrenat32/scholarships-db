@@ -368,6 +368,7 @@ def create_becario(request):
     if request.method == 'GET':
         return render(request, 'create_becario.html', {'form': BecarioCreateForm()})
     elif request.method == 'POST':
+        becario = None
         try:
             form = BecarioCreateForm(request.POST, request.FILES)
             if form.is_valid():
@@ -385,6 +386,10 @@ def create_becario(request):
                 'error': 'Existe un error en los datos ingresados'
             })
         except IntegrityError:
+            # A concurrent submission may have won the CURP race after form
+            # validation; remove the files the failed insert already wrote.
+            if becario is not None:
+                _delete_saved_files(becario)
             return render(request, 'create_becario.html', {
                 'form': BecarioCreateForm(),
                 'error': 'El becario ya existe'
