@@ -32,12 +32,12 @@ def validar_tamano_archivo(archivo):
 
 
 def validar_telefono(value):
-    if not re.fullmatch(r'\d{10}', value):
+    if not re.fullmatch(r'[0-9]{10}', value):
         raise ValidationError('El teléfono debe contener 10 dígitos.')
 
 
 def validar_nombre(value):
-    if not re.fullmatch(r'[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+', value):
+    if not re.fullmatch(r'[A-Za-zÁÉÍÓÚáéíóúÑñ ]+', value):
         raise ValidationError(
             'Solo se permiten letras, espacios y acentos.')
 
