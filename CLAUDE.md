@@ -16,10 +16,10 @@ A Django web application (Spanish-language) that manages scholarship application
 make          # clear -> configure -> run
 
 # Run tests
-python manage.py test
+DEMO=True python manage.py test
 
 # Run a single test case
-python manage.py test becas_sntsa.tests.AuthViewsTest
+DEMO=True python manage.py test becas_sntsa.tests.AuthViewsTest
 
 # Custom management commands
 python manage.py generate_users                                    # 10 users, 1-5 becarios each

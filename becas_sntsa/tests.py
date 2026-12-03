@@ -63,8 +63,8 @@ class AuthViewsTest(TestCase):
     def test_signup_view_post_success(self):
         response = self.client.post(reverse('signup'), {
             'username': 'SAHM910101HDFLNAA2',
-            'password1': 'newpassword',
-            'password2': 'newpassword'
+            'password1': 'testpassword',
+            'password2': 'testpassword'
         }, follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertTrue(
@@ -74,20 +74,36 @@ class AuthViewsTest(TestCase):
     def test_signup_view_post_password_mismatch(self):
         response = self.client.post(reverse('signup'), {
             'username': 'SAHM910101HDFLNAA3',
-            'password1': 'newpassword',
+            'password1': 'testpassword',
             'password2': 'wrongpassword'
         })
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Las contraseñas no coinciden')
+        self.assertIn('password2', response.context['form'].errors)
 
     def test_signup_view_post_invalid_curp(self):
         response = self.client.post(reverse('signup'), {
             'username': 'INVALIDCURP',
-            'password1': 'newpassword',
-            'password2': 'newpassword'
+            'password1': 'testpassword',
+            'password2': 'testpassword'
         })
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Formato de CURP inválido')
+
+    def test_signup_view_post_weak_password(self):
+        response = self.client.post(reverse('signup'), {
+            'username': 'SAHM910101HDFLNAA4',
+            'password1': '1',
+            'password2': '1'
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('password2', response.context['form'].errors)
+        self.assertFalse(
+            User.objects.filter(username='SAHM910101HDFLNAA4').exists())
+
+    def test_signup_view_post_missing_fields(self):
+        response = self.client.post(reverse('signup'), {})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('username', response.context['form'].errors)
 
     def test_signin_view_get(self):
         response = self.client.get(reverse('signin'))
@@ -108,7 +124,12 @@ class AuthViewsTest(TestCase):
             'password': 'wrongpassword'
         })
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Usuario o contraseña inválidos')
+        self.assertTrue(response.context['form'].errors)
+
+    def test_signin_view_post_missing_fields(self):
+        response = self.client.post(reverse('signin'), {})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('username', response.context['form'].errors)
 
     def test_signout_view(self):
         self.client.login(
@@ -432,6 +453,19 @@ class DownloadFileViewTest(TestCase):
                     self.trabajador.talon_pago_archivo.name]))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.getvalue(), b"file content")
+
+    def test_download_file_is_attachment(self):
+        os.makedirs(settings.MEDIA_ROOT, exist_ok=True)
+        html_path = os.path.join(settings.MEDIA_ROOT, 'evil.html')
+        with open(html_path, 'wb') as f:
+            f.write(b'<script>alert(1)</script>')
+        self.addCleanup(os.remove, html_path)
+        self.client.login(username='staff', password='testpassword')
+        response = self.client.get(
+            reverse('download_file', args=['evil.html']))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            response['Content-Disposition'].startswith('attachment'))
 
     def test_download_file_not_found(self):
         self.client.login(username='staff', password='testpassword')
@@ -2015,11 +2049,11 @@ class SignupEdgeCaseTest(TestCase):
             password='pass')
         response = self.client.post(reverse('signup'), {
             'username': 'SAHM910101HDFLNA45',
-            'password1': 'newpassword',
-            'password2': 'newpassword',
+            'password1': 'testpassword',
+            'password2': 'testpassword',
         })
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'El usuario ya existe')
+        self.assertIn('username', response.context['form'].errors)
 
 
 class DownloadFileBecarioAndSolicitudTest(TestCase):

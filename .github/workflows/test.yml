@@ -25,3 +25,5 @@ jobs:
 
       - name: Run tests
         run: python manage.py test
+        env:
+          DEMO: 'True'

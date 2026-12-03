@@ -8,9 +8,11 @@
         <div class="p-4 bg-secondary text-white rounded">
             <h2 class="text-center">Iniciar sesión</h2>
 
-            {% if error %}
+            {% if form.non_field_errors %}
             <div class="alert alert-danger" role="alert">
-                {{ error }}
+                {% for error in form.non_field_errors %}
+                <div>{{ error }}</div>
+                {% endfor %}
             </div>
             {% endif %}
 
@@ -20,11 +22,17 @@
                 <div class="mb-1">
                     <label for="username" class="form-label">CURP del trabajador</label>
                     {{ form.username|add_class:"form-control" }}
+                    {% for error in form.username.errors %}
+                    <div class="invalid-feedback d-block">{{ error }}</div>
+                    {% endfor %}
                 </div>
 
                 <div class="mb-1">
                     <label for="password" class="form-label">Contraseña</label>
                     {{ form.password|add_class:"form-control" }}
+                    {% for error in form.password.errors %}
+                    <div class="invalid-feedback d-block">{{ error }}</div>
+                    {% endfor %}
                 </div>
 
                 <button type="submit" class="btn btn-primary btn-block">Entrar</button>

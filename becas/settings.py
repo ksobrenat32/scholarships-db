@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 
 import os
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management.utils import get_random_secret_key
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -32,10 +33,10 @@ def str_to_bool(value):
 
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get('SECRET_KEY', get_random_secret_key())
+SECRET_KEY = os.environ.get('SECRET_KEY', '')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = str_to_bool(os.environ.get('DEBUG', 'True'))
+DEBUG = str_to_bool(os.environ.get('DEBUG', 'False'))
 
 # Database type configuration
 # This can be set to 'sqlite' for SQLite or 'postgresql' for PostgreSQL
@@ -55,11 +56,14 @@ ALLOWED_HOSTS = [DOMAIN]
 CSRF_TRUSTED_ORIGINS = [URL]
 
 # Demo mode configuration, this generates a SQLite database with demo data
-DEMO = str_to_bool(os.environ.get('DEMO', 'True'))
+DEMO = str_to_bool(os.environ.get('DEMO', 'False'))
 if DEMO:
     DEBUG = True  # Enable debug mode for demo
     SECRET_KEY = get_random_secret_key()  # Generate a random secret key for demo mode
     DATABASE_TYPE = 'sqlite'
+elif not SECRET_KEY:
+    raise ImproperlyConfigured(
+        'SECRET_KEY is required unless DEMO=True is set.')
 
 # Database
 # https://docs.djangoproject.com/en/5.1/ref/settings/#databases

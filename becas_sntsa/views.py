@@ -6,10 +6,12 @@ This file contains the view functions that handle requests and responses for the
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm, PasswordChangeForm
 from django.contrib.auth.models import User
-from django.contrib.auth import login, logout, authenticate
+from django.contrib.auth import login, logout
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.contrib.auth.decorators import login_required
 from becas_sntsa.forms import (
+    validar_curp,
     TrabajadorCreateForm, BecarioCreateForm,
     SolicitudAprovechamientoCreateForm, SolicitudExcelenciaCreateForm,
     SolicitudEspecialCreateForm, TrabajadorEditForm, BecarioEditForm,
@@ -28,7 +30,6 @@ from django.core.mail import EmailMessage
 from django.conf import settings
 import logging
 import os
-import re
 import smtplib
 
 logger = logging.getLogger(__name__)
@@ -111,38 +112,17 @@ def signup(request):
     """
     if request.method == 'GET':
         return render(request, 'signup.html', {'form': UserCreationForm()})
-    elif request.method == 'POST':
-        curp = request.POST['username']
-        curp_regex = re.compile(r'^([A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]{2})$')
-        if not curp_regex.match(curp):
-            return render(request, 'signup.html', {
-                'form': UserCreationForm(),
-                'error': 'Formato de CURP inválido'
-            })
-        if request.POST['password1'] == request.POST['password2']:
-            try:
-                user = User.objects.create_user(
-                    request.POST['username'], password=request.POST['password1'])
-                user.save()
-                login(request, user)
-                return redirect('create_trabajador')
-            except IntegrityError:
-                return render(request, 'signup.html', {
-                    'form': UserCreationForm(),
-                    'error': 'El usuario ya existe'
-                })
-            # Ignore if the error is related to password complexity
-            except Exception as e:
-                print('Exception: ', e)
-                return render(request, 'signup.html', {
-                    'form': UserCreationForm(),
-                    'error': 'Error al crear el usuario'
-                })
-        else:
-            return render(request, 'signup.html', {
-                'form': UserCreationForm(),
-                'error': 'Las contraseñas no coinciden'
-            })
+
+    form = UserCreationForm(request.POST)
+    try:
+        validar_curp(request.POST.get('username', ''))
+    except ValidationError:
+        form.add_error('username', 'Formato de CURP inválido')
+    if form.is_valid():
+        user = form.save()
+        login(request, user)
+        return redirect('create_trabajador')
+    return render(request, 'signup.html', {'form': form})
 
 
 def signout(request):
@@ -174,17 +154,12 @@ def signin(request):
     """
     if request.method == 'GET':
         return render(request, 'signin.html', {'form': AuthenticationForm()})
-    elif request.method == 'POST':
-        user = authenticate(request, username=request.POST['username'],
-                            password=request.POST['password'])
-        if user is None:
-            return render(request, 'signin.html', {
-                'form': AuthenticationForm(),
-                'error': 'Usuario o contraseña inválidos'
-            })
-        else:
-            login(request, user)
-            return redirect('becas')
+
+    form = AuthenticationForm(request, data=request.POST)
+    if form.is_valid():
+        login(request, form.get_user())
+        return redirect('becas')
+    return render(request, 'signin.html', {'form': form})
 
 
 @login_required
@@ -536,7 +511,11 @@ def download_file(request, file_path):
         return HttpResponseForbidden("Invalid file path.")
 
     if os.path.exists(real_path):
-        return FileResponse(open(real_path, 'rb'))
+        return FileResponse(
+            open(real_path, 'rb'),
+            as_attachment=True,
+            filename=os.path.basename(real_path),
+        )
     else:
         return HttpResponseForbidden("File not found.")
 

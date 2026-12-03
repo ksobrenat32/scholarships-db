@@ -4,11 +4,12 @@ set -e
 
 # This script sets up the environment for the Django application inside a Docker container.
 
-# RUN AS DEMO by default
-DEMO=${DEMO:-True}
+# Demo mode is opt-in only
+DEMO=${DEMO:-False}
+export DEMO
 
 # If DEMO mode is enabled, we use SQLite for the database.
-if [ "$DEMO" = "True" ]; then
+if [ "${DEMO,,}" = "true" ]; then
     echo "Running in DEMO mode."
 
     echo "Setting up the database..."
