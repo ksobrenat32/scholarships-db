@@ -123,7 +123,7 @@ DEMO=True python manage.py check
   - **Fix:** delete both helpers and their tests, or compute the century from today's date if they will be displayed.
   - **Done when:** no references remain.
 
-- [ ] **20. Remove dead configuration and artifacts** — [settings.py:99](becas/settings.py#L99), [settings.py:169](becas/settings.py#L169), [Dockerfile:12](Dockerfile#L12), [requirements.txt:7](requirements.txt#L7)
+- [x] **20. Remove dead configuration and artifacts** — [settings.py:99](becas/settings.py#L99), [settings.py:169](becas/settings.py#L169), [Dockerfile:12](Dockerfile#L12), [requirements.txt:7](requirements.txt#L7)
   - **Issue:** `STATICFILES_STORAGE` is ignored by Django 5.2 (use `STORAGES`); `becas_sntsa.templatetags` is registered as an app; the Docker volume references an unused `config.yaml`; `.coverage` is committed; `PyYAML` is installed but never imported.
   - **Fix:** move the storage setting to `STORAGES`, drop the app entry and the volume, remove `.coverage`, and remove `PyYAML` from requirements.
   - **Done when:** `manage.py check` is clean and the dependency is gone.
