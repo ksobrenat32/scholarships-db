@@ -607,8 +607,9 @@ def download_file(request, file_path):
 
     # Resolve the real path to prevent directory traversal
     real_path = os.path.realpath(file_full_path)
+    media_root = os.path.realpath(settings.MEDIA_ROOT)
 
-    if not real_path.startswith(os.path.realpath(settings.MEDIA_ROOT)):
+    if os.path.commonpath([real_path, media_root]) != media_root:
         return HttpResponseForbidden("Invalid file path.")
 
     if os.path.exists(real_path):

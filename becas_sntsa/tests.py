@@ -653,6 +653,20 @@ class DownloadFileViewTest(TestCase):
         self.assertTrue(
             response['Content-Disposition'].startswith('attachment'))
 
+    def test_download_file_rejects_sibling_prefix_path(self):
+        media_root = os.path.realpath(settings.MEDIA_ROOT)
+        sibling = media_root + '_sibling'
+        os.makedirs(sibling, exist_ok=True)
+        path = os.path.join(sibling, 'secret.txt')
+        with open(path, 'wb') as f:
+            f.write(b'secret')
+        self.addCleanup(os.rmdir, sibling)
+        self.addCleanup(os.remove, path)
+        self.client.login(username='staff', password='testpassword')
+        response = self.client.get(reverse('download_file', args=[
+            '../%s/secret.txt' % os.path.basename(sibling)]))
+        self.assertEqual(response.status_code, 403)
+
     def test_download_file_not_found(self):
         self.client.login(username='staff', password='testpassword')
         response = self.client.get(
