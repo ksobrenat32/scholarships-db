@@ -132,7 +132,7 @@ DEMO=True python manage.py check
 
 - [x] Validate `telefono` and `nombre` on the server: a POST with `telefono=abcdefghij` is saved today; only client-side JavaScript checks it. Add a form or model validator.
 - [x] Simplify the `download_file` permission check: it runs one query per child and one per application, plus subclass lookups. Replace it with database filters if downloads get slow.
-- [ ] Add `select_related('becario')` to the `ver_solicitudes` querysets; the template queries the child for every row.
+- [x] Add `select_related('becario')` to the `ver_solicitudes` querysets; the template queries the child for every row.
 - [ ] Make sign-out a POST with CSRF instead of a GET link, if logout-CSRF matters.
 
 ## What was not checked

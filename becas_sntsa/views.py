@@ -619,11 +619,11 @@ def ver_solicitudes(request):
         HttpResponse: The rendered page with the list of applications.
     """
     solicitudes_normales = SolicitudAprovechamiento.objects.filter(
-        becario__trabajador=request.user)
+        becario__trabajador=request.user).select_related('becario')
     solicitudes_excelencia = SolicitudExcelencia.objects.filter(
-        becario__trabajador=request.user)
+        becario__trabajador=request.user).select_related('becario')
     solicitudes_especiales = SolicitudEspecial.objects.filter(
-        becario__trabajador=request.user)
+        becario__trabajador=request.user).select_related('becario')
     return render(request, 'ver_solicitudes.html', {
         'solicitudes_aprovechamiento': solicitudes_normales,
         'solicitudes_excelencia': solicitudes_excelencia,
