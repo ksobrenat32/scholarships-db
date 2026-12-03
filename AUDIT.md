@@ -79,7 +79,7 @@ DEMO=True python manage.py check
   - **Fix:** `export DATABASE_TYPE="${DATABASE_TYPE:-sqlite}"`.
   - **Done when:** a container with no `DATABASE_TYPE` uses SQLite in both the script and Django.
 
-- [ ] **12. Run more than one gunicorn worker** — [entrypoint.sh:81](entrypoint.sh#L81)
+- [x] **12. Run more than one gunicorn worker** — [entrypoint.sh:81](entrypoint.sh#L81)
   - **Issue:** the default is one synchronous worker, so one request at a time. A slow document upload blocks every other user, and synchronous email makes it worse.
   - **Fix:** start with `--workers 3 --threads 2`.
   - **Depends on:** items 3 (fixed `SECRET_KEY`) and 6 (database rule against duplicate applications).

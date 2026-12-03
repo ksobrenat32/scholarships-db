@@ -82,4 +82,4 @@ echo "Using port: $PORT"
 
 # Run the application
 echo "Starting the application..."
-exec python -m gunicorn becas.wsgi:application --bind "0.0.0.0:$PORT"
+exec python -m gunicorn becas.wsgi:application --bind "0.0.0.0:$PORT" --workers 3 --threads 2
