@@ -38,7 +38,7 @@ DEMO=True python manage.py check
 
 ## Should fix
 
-- [ ] **4. Give users a way out of the verification dead end, and time out email** — [views.py:231-266](becas_sntsa/views.py#L231-L266), [settings.py:179-191](becas/settings.py#L179-L191)
+- [x] **4. Give users a way out of the verification dead end, and time out email** — [views.py:231-266](becas_sntsa/views.py#L231-L266), [settings.py:179-191](becas/settings.py#L179-L191)
   - **Issue:** one activation email is sent (token valid three days) and there is no resend. A typo, spam filter, or expired link leaves the account inactive with the CURP taken. Email sends run inside the request without `EMAIL_TIMEOUT`; a stalled SMTP server blocks the only worker.
   - **Fix:** set `EMAIL_TIMEOUT = 10`; let an inactive account with a correct password request a fresh activation email (or add an admin action).
   - **Done when:** a mocked SMTP hang cannot block the request beyond the timeout, and an inactive user can receive a new link.

@@ -611,6 +611,36 @@ class EmailVerificationViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('inválido', response.content.decode())
 
+    def test_signin_inactive_user_gets_new_activation_email(self):
+        """An inactive user with the right password gets a fresh link."""
+        self.user.is_active = False
+        self.user.save()
+
+        response = self.client.post(reverse('signin'), {
+            'username': self.user.username,
+            'password': 'testpassword',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(django_mail.outbox), 1)
+        self.assertIn('/activate/', django_mail.outbox[0].body)
+        self.assertIn(
+            'nuevo correo de activación', response.content.decode())
+
+    def test_signin_inactive_user_wrong_password_sends_nothing(self):
+        self.user.is_active = False
+        self.user.save()
+
+        self.client.post(reverse('signin'), {
+            'username': self.user.username,
+            'password': 'wrongpassword',
+        })
+
+        self.assertEqual(len(django_mail.outbox), 0)
+
+    def test_email_timeout_is_configured(self):
+        self.assertEqual(settings.EMAIL_TIMEOUT, 10)
+
     def test_confirm_email_change_updates_email(self):
         """confirm_email_change uses pending_email from DB to update User and Trabajador."""
         new_email = 'newemail@test.com'

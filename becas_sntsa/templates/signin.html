@@ -16,6 +16,12 @@
             </div>
             {% endif %}
 
+            {% if resend_message %}
+            <div class="alert alert-info" role="alert">
+                {{ resend_message }}
+            </div>
+            {% endif %}
+
             <form action="/signin/" method="post" class="mt-4">
                 {% csrf_token %}
 

@@ -159,7 +159,30 @@ def signin(request):
     if form.is_valid():
         login(request, form.get_user())
         return redirect('becas')
-    return render(request, 'signin.html', {'form': form})
+
+    # Give inactive accounts a way to get a fresh activation link.
+    resend_message = None
+    inactive_user = User.objects.filter(
+        username=request.POST.get('username', ''), is_active=False).first()
+    trabajador = getattr(inactive_user, 'trabajador', None)
+    if trabajador and inactive_user.check_password(
+            request.POST.get('password', '')):
+        try:
+            _send_activation_email(
+                request, inactive_user, trabajador.correo)
+            resend_message = 'Te enviamos un nuevo correo de activación.'
+        except (smtplib.SMTPException, OSError):
+            logger.exception(
+                "No se pudo reenviar correo de verificación para usuario_id=%s",
+                inactive_user.pk
+            )
+            resend_message = (
+                'No pudimos enviar el correo de activación. '
+                'Por favor, inténtalo más tarde.')
+    return render(request, 'signin.html', {
+        'form': form,
+        'resend_message': resend_message,
+    })
 
 
 @login_required
@@ -175,6 +198,21 @@ def becas(request):
         HttpResponse: The rendered scholarship page.
     """
     return render(request, 'becas.html')
+
+
+def _send_activation_email(request, user, to_email):
+    """Sends (or resends) the email verification link."""
+    current_site = get_current_site(request)
+    message = render_to_string('verificar_correo.html', {
+        'user': user,
+        'domain': current_site.domain,
+        'protocol': request.scheme,
+        'uid': urlsafe_base64_encode(force_bytes(user.pk)),
+        'token': default_token_generator.make_token(user),
+    })
+    EmailMessage(
+        'Verifica tu cuenta - Becas SNTSA.', message, to=[to_email]
+    ).send()
 
 
 @login_required
@@ -209,21 +247,9 @@ def create_trabajador(request):
                 user.save()
 
                 # Generate email verification token and send mail
-                current_site = get_current_site(request)
-                mail_subject = 'Verifica tu cuenta - Becas SNTSA.'
-                message = render_to_string('verificar_correo.html', {
-                    'user': user,
-                    'domain': current_site.domain,
-                    'protocol': request.scheme,
-                    'uid': urlsafe_base64_encode(force_bytes(user.pk)),
-                    'token': default_token_generator.make_token(user),
-                })
-                to_email = trabajador.correo
-                email = EmailMessage(
-                    mail_subject, message, to=[to_email]
-                )
                 try:
-                    email.send()
+                    _send_activation_email(
+                        request, user, trabajador.correo)
                 except (smtplib.SMTPException, OSError):
                     logger.exception(
                         "No se pudo enviar correo de verificación para usuario_id=%s",
