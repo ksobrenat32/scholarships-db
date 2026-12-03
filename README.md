@@ -73,12 +73,13 @@ Make sure to adjust the variables inside `.env` to suit your database setup and 
 
 ### HTTPS
 
-Production traffic must be served over HTTPS. The application trusts the
-`X-Forwarded-Proto` header (unless running in demo mode), redirects plain HTTP
-to HTTPS, and marks the session and CSRF cookies `Secure`. Terminate TLS in
-front of the application with a reverse proxy such as Caddy, nginx, or a load
-balancer, publish the application port only on localhost, and set `URL` to the
-public HTTPS address so `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` match:
+Production traffic must be served over HTTPS. When `DEBUG=False`, the
+application trusts the `X-Forwarded-Proto` header, redirects plain HTTP to
+HTTPS, and marks the session and CSRF cookies `Secure`. Demo mode and
+`DEBUG=True` development runs stay on HTTP. Terminate TLS in front of the
+application with a reverse proxy such as Caddy, nginx, or a load balancer,
+publish the application port only on localhost, and set `URL` to the public
+HTTPS address so `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` match:
 
 ```bash
 caddy reverse-proxy --from becas.example.com --to 127.0.0.1:8000

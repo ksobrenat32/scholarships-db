@@ -65,8 +65,9 @@ elif not SECRET_KEY:
     raise ImproperlyConfigured(
         'SECRET_KEY is required unless DEMO=True is set.')
 
-# HTTPS is terminated by a reverse proxy in production; demo mode stays on HTTP.
-if not DEMO:
+# HTTPS is terminated by a reverse proxy in production; demo mode and DEBUG
+# development keep working over plain HTTP.
+if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
