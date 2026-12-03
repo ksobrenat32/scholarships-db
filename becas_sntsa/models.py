@@ -5,6 +5,7 @@ This file defines the database models for the scholarship application system.
 It includes models for workers, scholars, applications, and related data.
 """
 import logging
+import re
 import smtplib
 from urllib.parse import urlparse
 from django.db import models, transaction
@@ -28,6 +29,17 @@ MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
 def validar_tamano_archivo(archivo):
     if archivo.size > MAX_UPLOAD_SIZE:
         raise ValidationError('El archivo no debe superar los 10 MB.')
+
+
+def validar_telefono(value):
+    if not re.fullmatch(r'\d{10}', value):
+        raise ValidationError('El teléfono debe contener 10 dígitos.')
+
+
+def validar_nombre(value):
+    if not re.fullmatch(r'[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+', value):
+        raise ValidationError(
+            'Solo se permiten letras, espacios y acentos.')
 
 
 class Seccion(models.Model):
@@ -149,13 +161,16 @@ class Trabajador(models.Model):
     """
     usuario = models.OneToOneField(User, on_delete=models.CASCADE)
 
-    nombre = models.CharField(max_length=128)
-    apellido_paterno = models.CharField(max_length=128)
-    apellido_materno = models.CharField(max_length=128, null=True, blank=True)
+    nombre = models.CharField(max_length=128, validators=[validar_nombre])
+    apellido_paterno = models.CharField(
+        max_length=128, validators=[validar_nombre])
+    apellido_materno = models.CharField(
+        max_length=128, null=True, blank=True, validators=[validar_nombre])
     talon_pago_archivo = models.FileField(
         upload_to='talon_pago/', validators=[validar_tamano_archivo])
 
-    telefono = models.CharField(max_length=10)
+    telefono = models.CharField(
+        max_length=10, validators=[validar_telefono])
     correo = models.EmailField()
 
     seccion = models.ForeignKey(Seccion, on_delete=models.PROTECT)
@@ -229,9 +244,11 @@ class Becario(models.Model):
     """
     trabajador = models.ForeignKey(User, on_delete=models.CASCADE)
 
-    nombre = models.CharField(max_length=128)
-    apellido_paterno = models.CharField(max_length=128)
-    apellido_materno = models.CharField(max_length=128, null=True, blank=True)
+    nombre = models.CharField(max_length=128, validators=[validar_nombre])
+    apellido_paterno = models.CharField(
+        max_length=128, validators=[validar_nombre])
+    apellido_materno = models.CharField(
+        max_length=128, null=True, blank=True, validators=[validar_nombre])
     curp = models.CharField(max_length=18, unique=True)
     curp_archivo = models.FileField(
         upload_to='curp/', validators=[validar_tamano_archivo])

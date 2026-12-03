@@ -321,6 +321,29 @@ class CreationViewsTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(Trabajador.objects.filter(usuario=user2).exists())
 
+    def test_create_trabajador_rejects_invalid_phone_and_name(self):
+        user2 = User.objects.create_user(
+            username='SAHM910101HDFLNAB2', password='testpassword')
+        self.client.login(
+            username='SAHM910101HDFLNAB2',
+            password='testpassword')
+        data = {
+            'nombre': 'Ana123',
+            'apellido_paterno': 'Pérez',
+            'telefono': 'abcdefghij',
+            'correo': 'new@test.com',
+            'seccion': self.seccion.id,
+            'puesto': self.puesto.id,
+            'jurisdiccion': self.jurisdiccion.id,
+            'lugar_adscripcion': self.lugar.id,
+            'talon_pago_archivo': SimpleUploadedFile("file.txt", b"x"),
+        }
+        response = self.client.post(reverse('create_trabajador'), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('telefono', response.context['form'].errors)
+        self.assertIn('nombre', response.context['form'].errors)
+        self.assertFalse(Trabajador.objects.filter(usuario=user2).exists())
+
     def test_create_trabajador_duplicate_writes_no_file(self):
         talon_dir = os.path.join(settings.MEDIA_ROOT, 'talon_pago')
         before = set(os.listdir(talon_dir))
