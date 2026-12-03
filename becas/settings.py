@@ -187,6 +187,9 @@ LOGIN_URL = 'signin'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# Keep uploaded test files out of the real media folder.
+TEST_RUNNER = 'becas.test_runner.TempMediaRunner'
+
 # Email settings
 _default_email_backend = (
     'django.core.mail.backends.console.EmailBackend'

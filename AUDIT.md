@@ -106,7 +106,7 @@ DEMO=True python manage.py check
   - **Fix:** reject a duplicate CURP in `BecarioCreateForm.clean_curp` at minimum; add a database unique rule if one profile per child is the rule.
   - **Done when:** the same child cannot end up with two active applications.
 
-- [ ] **17. Keep test uploads out of the real media folder** — [tests.py:456](becas_sntsa/tests.py#L456)
+- [x] **17. Keep test uploads out of the real media folder** — [tests.py:456](becas_sntsa/tests.py#L456)
   - **Issue:** no test overrides `MEDIA_ROOT`; a local run left more than 2,300 files in `media/`, and every run adds more.
   - **Fix:** point `MEDIA_ROOT` at a `tempfile.mkdtemp()` directory for the tests and remove it afterwards.
   - **Done when:** `media/` gains no files after a test run.
