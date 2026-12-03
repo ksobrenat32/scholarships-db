@@ -81,5 +81,8 @@ PORT=${PORT:-8000}
 echo "Using port: $PORT"
 
 # Run the application
+# --preload imports settings once in the master: in demo mode SECRET_KEY is
+# generated per process, and the workers must share it to validate sessions,
+# CSRF tokens and email links.
 echo "Starting the application..."
-exec python -m gunicorn becas.wsgi:application --bind "0.0.0.0:$PORT" --workers 3 --threads 2
+exec python -m gunicorn becas.wsgi:application --bind "0.0.0.0:$PORT" --workers 3 --threads 2 --preload
