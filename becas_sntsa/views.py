@@ -31,6 +31,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.contrib.auth.tokens import default_token_generator
 from django.template.loader import render_to_string
 from django.core.mail import EmailMessage
+from django.conf import settings
 from datetime import timedelta
 import logging
 import os
@@ -149,17 +150,28 @@ def signout(request):
 
 
 # Attempts live in the database so the limit is shared across gunicorn
-# workers. Keying on the username avoids locking out everyone behind the
-# reverse proxy, whose REMOTE_ADDR is identical for every client.
+# workers. The key combines the username and the client address, so failures
+# from one address do not lock a user out everywhere, and everyone behind a
+# shared proxy address is not treated as one client.
 LOGIN_MAX_ATTEMPTS = 5
 LOGIN_LOCKOUT_SECONDS = 15 * 60
+
+
+def _client_ip(request):
+    if settings.TRUST_X_FORWARDED_FOR:
+        forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
+        if forwarded:
+            # The trusted proxy appends the address it saw; clients may
+            # prepend spoofed values, so use the last entry.
+            return forwarded.split(',')[-1].strip()
+    return request.META.get('REMOTE_ADDR', '')
 
 
 def _login_attempt_key(request):
     username = request.POST.get('username', '').strip()
     if not username:
         return None
-    return 'login_fail_user:%s' % username
+    return 'login_fail_user:%s|%s' % (username, _client_ip(request))
 
 
 def _login_blocked(key):

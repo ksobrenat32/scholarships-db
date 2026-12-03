@@ -89,7 +89,10 @@ caddy reverse-proxy --from becas.example.com --to 127.0.0.1:8000
 URL=https://becas.example.com
 ```
 
-Do not expose the application container port directly to the internet.
+Do not expose the application container port directly to the internet. When the
+proxy appends `X-Forwarded-For` (Caddy does), set `TRUST_X_FORWARDED_FOR=True`
+so sign-in throttling uses the real client address; leave it `False` when the
+app is reachable directly, because the header can be spoofed.
 
 ### Native Execution (Development)
 

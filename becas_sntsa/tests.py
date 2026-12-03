@@ -860,11 +860,14 @@ class SigninRateLimitTest(TestCase):
         self.user = User.objects.create_user(
             username='SAHM910101HDFLNAB9', password='testpassword')
 
-    def _fail_login(self):
+    def _fail_login(self, forwarded_for=None):
+        extra = {}
+        if forwarded_for:
+            extra['HTTP_X_FORWARDED_FOR'] = forwarded_for
         self.client.post(reverse('signin'), {
             'username': self.user.username,
             'password': 'wrongpassword',
-        })
+        }, **extra)
 
     def test_sixth_attempt_is_blocked(self):
         for _ in range(5):
@@ -912,6 +915,38 @@ class SigninRateLimitTest(TestCase):
             'username': self.user.username,
             'password': 'testpassword',
         })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Demasiados intentos')
+
+    @override_settings(TRUST_X_FORWARDED_FOR=True)
+    def test_failures_from_one_address_do_not_block_another(self):
+        for _ in range(5):
+            self._fail_login('203.0.113.1')
+        response = self.client.post(reverse('signin'), {
+            'username': self.user.username,
+            'password': 'testpassword',
+        }, HTTP_X_FORWARDED_FOR='198.51.100.9')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse('becas'))
+
+    @override_settings(TRUST_X_FORWARDED_FOR=True)
+    def test_forwarded_for_uses_the_last_address(self):
+        for _ in range(5):
+            self._fail_login('spoofed, 203.0.113.1')
+        response = self.client.post(reverse('signin'), {
+            'username': self.user.username,
+            'password': 'testpassword',
+        }, HTTP_X_FORWARDED_FOR='203.0.113.1')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Demasiados intentos')
+
+    def test_forwarded_for_is_ignored_unless_trusted(self):
+        for i in range(5):
+            self._fail_login('10.0.0.%d' % i)
+        response = self.client.post(reverse('signin'), {
+            'username': self.user.username,
+            'password': 'testpassword',
+        }, HTTP_X_FORWARDED_FOR='10.0.0.99')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Demasiados intentos')
 

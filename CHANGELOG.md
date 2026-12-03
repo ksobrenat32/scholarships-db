@@ -102,6 +102,9 @@ See the HTTPS section of `README.md`.
   Django's default). Set it explicitly to `postgresql` or `sqlite`.
 - `DEMO=True` is only for disposable demo deployments.
 - `SECRET_KEY` is required whenever `DEMO` is not true.
+- Behind the documented reverse proxy, set `TRUST_X_FORWARDED_FOR=True` so
+  sign-in throttling is keyed by the real client address. Leave it `False`
+  when the app is reachable directly.
 
 ### Apply the release
 
@@ -146,9 +149,10 @@ python manage.py check --deploy               # with production environment
 
 ### Other behavior changes in this release
 
-- Sign-in failures are counted per username in the database, so the limit is
-  shared by all gunicorn workers and no longer locks out every user behind the
-  reverse proxy. Counters expire after 15 minutes.
+- Sign-in failures are counted per username and client address in the database,
+  so the limit is shared by all gunicorn workers, no longer locks out every
+  user behind the reverse proxy, and failures from one address do not lock a
+  user out everywhere. Counters expire after 15 minutes.
 - Uploaded files are deleted after the database transaction commits, and
   replaced files are removed for admin edits as well.
 - Demo mode runs gunicorn with `--preload`, so all workers share the generated

@@ -73,6 +73,11 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
+# Only enable behind a reverse proxy that appends X-Forwarded-For; the last
+# entry is used as the client address for sign-in throttling.
+TRUST_X_FORWARDED_FOR = str_to_bool(
+    os.environ.get('TRUST_X_FORWARDED_FOR', 'False'))
+
 # Database
 # https://docs.djangoproject.com/en/5.1/ref/settings/#databases
 if not DEMO:
