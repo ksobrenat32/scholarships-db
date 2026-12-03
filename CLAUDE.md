@@ -59,7 +59,7 @@ The standard view stack is: `@login_required` → `@trabajador_required` → `@a
 
 - **Lookup models**: `Seccion`, `Puesto`, `Jurisdiccion`, `LugarAdscripcion`, `Grado` — reference data loaded from `fixtures/initial_data.json`. Note: `Jurisdiccion` is **not** registered in the admin.
 - **`Trabajador`**: Links 1:1 to Django's `User`. Has approval flag (`aprobado`), a `pending_email` field for email-change verification, and file uploads. `save()` detects approval transitions and sends email via `transaction.on_commit()`.
-- **`Becario`**: FK to `User` (the worker/parent). Has CURP field with `get_sexo()` and `get_fecha_nacimiento()` that parse the 18-character Mexican CURP ID.
+- **`Becario`**: FK to `User` (the worker/parent). Has a unique CURP field (one profile per child) with `get_sexo()` and `get_fecha_nacimiento()` that parse the 18-character Mexican CURP ID.
 - **`Solicitud`** (base): FK to `Becario`. Status field with a `UniqueConstraint` preventing more than one pending application per scholar. `save()` detects status/notes changes and sends notification email.
 
 **Solicitud status codes** (from `ESTADO_CHOICES`):

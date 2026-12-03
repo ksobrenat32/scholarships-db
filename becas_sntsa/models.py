@@ -230,7 +230,7 @@ class Becario(models.Model):
     nombre = models.CharField(max_length=128)
     apellido_paterno = models.CharField(max_length=128)
     apellido_materno = models.CharField(max_length=128, null=True, blank=True)
-    curp = models.CharField(max_length=18)
+    curp = models.CharField(max_length=18, unique=True)
     curp_archivo = models.FileField(
         upload_to='curp/', validators=[validar_tamano_archivo])
 

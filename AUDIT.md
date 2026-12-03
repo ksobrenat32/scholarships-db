@@ -101,7 +101,7 @@ DEMO=True python manage.py check
   - **Done when:** the sixth failed attempt is blocked and the block expires.
   - **Note:** more important after item 2 is fixed, but still needed.
 
-- [ ] **16. Decide and enforce one profile per child** — [forms.py:67-72](becas_sntsa/forms.py#L67-L72), [models.py:224](becas_sntsa/models.py#L224)
+- [x] **16. Decide and enforce one profile per child** — [forms.py:67-72](becas_sntsa/forms.py#L67-L72), [models.py:224](becas_sntsa/models.py#L224)
   - **Issue:** `Becario.curp` is not unique. A worker can register the same child twice and submit two applications. Two working parents may also both register the child.
   - **Fix:** reject a duplicate CURP in `BecarioCreateForm.clean_curp` at minimum; add a database unique rule if one profile per child is the rule.
   - **Done when:** the same child cannot end up with two active applications.

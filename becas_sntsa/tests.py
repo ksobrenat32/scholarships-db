@@ -50,6 +50,23 @@ class BecarioModelTest(TestCase):
         becario_2005 = Becario(curp="SAHM050101HDFLNAA1")
         self.assertEqual(becario_2005.get_fecha_nacimiento(), "2005-01-01")
 
+    def test_duplicate_curp_is_rejected_by_db(self):
+        user = User.objects.create_user(
+            username='SAHM910101HDFLNAB6', password='pass')
+        Becario.objects.create(
+            trabajador=user, nombre='A', apellido_paterno='B',
+            curp='SAHM910101HDFLNAB7',
+            curp_archivo=SimpleUploadedFile("c.txt", b"x"),
+            acta_nacimiento=SimpleUploadedFile("a.txt", b"x"),
+        )
+        with self.assertRaises(IntegrityError):
+            Becario.objects.create(
+                trabajador=user, nombre='C', apellido_paterno='D',
+                curp='SAHM910101HDFLNAB7',
+                curp_archivo=SimpleUploadedFile("c2.txt", b"x"),
+                acta_nacimiento=SimpleUploadedFile("a2.txt", b"x"),
+            )
+
 
 class AuthViewsTest(TestCase):
 
@@ -375,6 +392,25 @@ class CreationViewsTest(TestCase):
         self.assertTrue(
             Becario.objects.filter(
                 curp='SAHM050101HDFLNAA2').exists())
+
+    def test_create_becario_duplicate_curp_rejected(self):
+        curp = 'SAHM050101HDFLNAB4'
+        Becario.objects.create(
+            trabajador=self.user, nombre='A', apellido_paterno='B',
+            curp=curp,
+            curp_archivo=SimpleUploadedFile("c.txt", b"x"),
+            acta_nacimiento=SimpleUploadedFile("a.txt", b"x"),
+        )
+        data = {
+            'nombre': 'Otra', 'apellido_paterno': 'Persona',
+            'curp': curp,
+            'curp_archivo': SimpleUploadedFile("c2.txt", b"x"),
+            'acta_nacimiento': SimpleUploadedFile("a2.txt", b"x"),
+        }
+        response = self.client.post(reverse('create_becario'), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Ya existe')
+        self.assertEqual(Becario.objects.filter(curp=curp).count(), 1)
 
     def test_create_solicitud_shows_field_errors(self):
         becario = Becario.objects.create(
@@ -1495,6 +1531,28 @@ class FormValidationTest(TestCase):
         form = BecarioCreateForm({})
         self.assertFalse(form.is_valid())
         self.assertIn('nombre', form.errors)
+        self.assertIn('curp', form.errors)
+
+    def test_becario_create_form_rejects_duplicate_curp(self):
+        user = User.objects.create_user(
+            username='SAHM910101HDFLNAB8', password='pass')
+        Becario.objects.create(
+            trabajador=user, nombre='A', apellido_paterno='B',
+            curp='SAHM910101HDFLNAB9',
+            curp_archivo=SimpleUploadedFile("c.txt", b"x"),
+            acta_nacimiento=SimpleUploadedFile("a.txt", b"x"),
+        )
+        form = BecarioCreateForm(
+            data={
+                'nombre': 'Otra', 'apellido_paterno': 'Persona',
+                'curp': 'SAHM910101HDFLNAB9',
+            },
+            files={
+                'curp_archivo': SimpleUploadedFile("c2.txt", b"x"),
+                'acta_nacimiento': SimpleUploadedFile("a2.txt", b"x"),
+            },
+        )
+        self.assertFalse(form.is_valid())
         self.assertIn('curp', form.errors)
 
     # --- BecarioEditForm ---
