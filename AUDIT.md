@@ -118,7 +118,7 @@ DEMO=True python manage.py check
 
 ## Nice to have
 
-- [ ] **19. Remove the unused, wrong CURP date helper** — [models.py:238-264](becas_sntsa/models.py#L238-L264)
+- [x] **19. Remove the unused, wrong CURP date helper** — [models.py:238-264](becas_sntsa/models.py#L238-L264)
   - **Issue:** `get_fecha_nacimiento` treats years above 23 as 1900s; a 2024 birth returns 1924. Only tests call it (and `get_sexo`).
   - **Fix:** delete both helpers and their tests, or compute the century from today's date if they will be displayed.
   - **Done when:** no references remain.

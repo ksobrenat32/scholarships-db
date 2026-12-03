@@ -248,34 +248,6 @@ class Becario(models.Model):
         """
         return "{}".format(self.curp)
 
-    def get_sexo(self) -> str:
-        """
-        Extracts the sex of the scholar from their CURP.
-
-        Returns:
-            str: The sex of the scholar ('H' for male, 'M' for female).
-        """
-        return self.curp[10]
-
-    def get_fecha_nacimiento(self) -> str:
-        """
-        Extracts the birth date of the scholar from their CURP.
-
-        Returns:
-            str: The scholar's birth date in 'YYYY-MM-DD' format.
-        """
-        year = self.curp[4:6]
-        month = self.curp[6:8]
-        day = self.curp[8:10]
-
-        # This is a simplification. It assumes that years > '23' belong to the 20th century.
-        if int(year) > 23:
-            full_year = "19" + year
-        else:
-            full_year = "20" + year
-
-        return "{}-{}-{}".format(full_year, month, day)
-
 
 class Solicitud(models.Model):
     """

@@ -29,27 +29,6 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 
 class BecarioModelTest(TestCase):
 
-    def test_get_sexo(self):
-        """
-        Tests the get_sexo method of the Becario model.
-        """
-        becario_h = Becario(curp="SAHM910101HDFLNAA1")
-        becario_m = Becario(curp="SAHM910101MDFLNAA1")
-        self.assertEqual(becario_h.get_sexo(), 'H')
-        self.assertEqual(becario_m.get_sexo(), 'M')
-
-    def test_get_fecha_nacimiento(self):
-        """
-        Tests the get_fecha_nacimiento method of the Becario model.
-        """
-        # Test case for a birth year in the 20th century
-        becario_1991 = Becario(curp="SAHM910101HDFLNAA1")
-        self.assertEqual(becario_1991.get_fecha_nacimiento(), "1991-01-01")
-
-        # Test case for a birth year in the 21st century
-        becario_2005 = Becario(curp="SAHM050101HDFLNAA1")
-        self.assertEqual(becario_2005.get_fecha_nacimiento(), "2005-01-01")
-
     def test_duplicate_curp_is_rejected_by_db(self):
         user = User.objects.create_user(
             username='SAHM910101HDFLNAB6', password='pass')
