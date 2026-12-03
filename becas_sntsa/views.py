@@ -7,7 +7,8 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm, PasswordChangeForm
 from django.contrib.auth.models import User
 from django.contrib.auth import login, logout
-from django.core.exceptions import ValidationError
+from django.core.exceptions import SuspiciousFileOperation, ValidationError
+from django.core.files.storage import default_storage
 from django.db import IntegrityError, transaction
 from django.db.models import F, Q, FileField
 from django.contrib.auth.decorators import login_required
@@ -30,7 +31,6 @@ from django.utils.encoding import force_bytes, force_str
 from django.contrib.auth.tokens import default_token_generator
 from django.template.loader import render_to_string
 from django.core.mail import EmailMessage
-from django.conf import settings
 from datetime import timedelta
 import logging
 import os
@@ -572,8 +572,8 @@ def download_file(request, file_path):
         FileResponse or HttpResponseForbidden: The file to be downloaded or a
                                                forbidden response.
     """
+    clean_file_path = file_path.rstrip('/')
     if not request.user.is_staff:
-        clean_file_path = file_path.rstrip('/')
         trabajador = getattr(request.user, 'trabajador', None)
         allowed = bool(trabajador) and (
             (trabajador.talon_pago_archivo
@@ -606,24 +606,20 @@ def download_file(request, file_path):
         if not allowed:
             return HttpResponseForbidden("You do not have permission to access this file.")
 
-    normalized_path = os.path.normpath(file_path)
-    file_full_path = os.path.join(settings.MEDIA_ROOT, normalized_path)
-
-    # Resolve the real path to prevent directory traversal
-    real_path = os.path.realpath(file_full_path)
-    media_root = os.path.realpath(settings.MEDIA_ROOT)
-
-    if os.path.commonpath([real_path, media_root]) != media_root:
+    # default_storage resolves the name with safe_join, so a traversal
+    # attempt raises SuspiciousFileOperation instead of escaping MEDIA_ROOT.
+    try:
+        uploaded = default_storage.open(clean_file_path, 'rb')
+    except SuspiciousFileOperation:
         return HttpResponseForbidden("Invalid file path.")
-
-    if os.path.exists(real_path):
-        return FileResponse(
-            open(real_path, 'rb'),
-            as_attachment=True,
-            filename=os.path.basename(real_path),
-        )
-    else:
+    except OSError:
         return HttpResponseForbidden("File not found.")
+
+    return FileResponse(
+        uploaded,
+        as_attachment=True,
+        filename=os.path.basename(clean_file_path),
+    )
 
 
 @login_required
