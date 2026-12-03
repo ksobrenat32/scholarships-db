@@ -43,7 +43,7 @@ DEMO=True python manage.py check
   - **Fix:** set `EMAIL_TIMEOUT = 10`; let an inactive account with a correct password request a fresh activation email (or add an admin action).
   - **Done when:** a mocked SMTP hang cannot block the request beyond the timeout, and an inactive user can receive a new link.
 
-- [ ] **5. Serve the site over HTTPS and mark cookies secure** — [README.md:89](README.md#L89), [settings.py:102-111](becas/settings.py#L102-L111)
+- [x] **5. Serve the site over HTTPS and mark cookies secure** — [README.md:89](README.md#L89), [settings.py:102-111](becas/settings.py#L102-L111)
   - **Issue:** the documented deployment publishes port 8000 over plain HTTP; there are no secure-cookie or proxy-header settings. Passwords, sessions, and documents travel in clear text.
   - **Fix:** terminate TLS in front; set `SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')`, `SECURE_SSL_REDIRECT = True`, `SESSION_COOKIE_SECURE = True`, `CSRF_COOKIE_SECURE = True`.
   - **Done when:** plain HTTP redirects to HTTPS and both cookies carry `Secure`.

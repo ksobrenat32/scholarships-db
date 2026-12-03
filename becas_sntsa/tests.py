@@ -502,6 +502,42 @@ class DjangoVersionTest(TestCase):
         self.assertTrue(parse(django.get_version()) >= parse('5.2.6'))
 
 
+class HttpsSettingsTest(TestCase):
+    @override_settings(
+        SECURE_SSL_REDIRECT=True,
+        SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'),
+    )
+    def test_plain_http_redirects_to_https(self):
+        response = self.client.get(reverse('home'))
+        self.assertEqual(response.status_code, 301)
+        self.assertTrue(response.url.startswith('https://'))
+
+    @override_settings(
+        SECURE_SSL_REDIRECT=True,
+        SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'),
+    )
+    def test_forwarded_https_request_is_not_redirected(self):
+        response = self.client.get(
+            reverse('home'), HTTP_X_FORWARDED_PROTO='https')
+        self.assertEqual(response.status_code, 200)
+
+    @override_settings(
+        SESSION_COOKIE_SECURE=True,
+        CSRF_COOKIE_SECURE=True,
+    )
+    def test_auth_cookies_are_secure(self):
+        response = self.client.get(reverse('signin'))
+        self.assertTrue(response.cookies['csrftoken']['secure'])
+
+        User.objects.create_user(
+            username='SAHM910101HDFLNAB1', password='testpassword')
+        response = self.client.post(reverse('signin'), {
+            'username': 'SAHM910101HDFLNAB1',
+            'password': 'testpassword',
+        })
+        self.assertTrue(response.cookies['sessionid']['secure'])
+
+
 class PasswordChangeTest(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(

@@ -71,6 +71,25 @@ cp .env.example .env
 
 Make sure to adjust the variables inside `.env` to suit your database setup and email sender configuration (such as Gmail).
 
+### HTTPS
+
+Production traffic must be served over HTTPS. The application trusts the
+`X-Forwarded-Proto` header (unless running in demo mode), redirects plain HTTP
+to HTTPS, and marks the session and CSRF cookies `Secure`. Terminate TLS in
+front of the application with a reverse proxy such as Caddy, nginx, or a load
+balancer, publish the application port only on localhost, and set `URL` to the
+public HTTPS address so `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` match:
+
+```bash
+caddy reverse-proxy --from becas.example.com --to 127.0.0.1:8000
+```
+
+```bash
+URL=https://becas.example.com
+```
+
+Do not expose the application container port directly to the internet.
+
 ### Native Execution (Development)
 
 To run the application natively without containers, simply use the provided `dev.sh` script (it will automatically load your `.env` file):
@@ -110,7 +129,7 @@ For a production environment, it is recommended to use PostgreSQL as the databas
 Create a pod to run the application and database containers together:
 
 ```bash
-podman pod create --name scholarships -p 8000:8000
+podman pod create --name scholarships -p 127.0.0.1:8000:8000
 ```
 
 #### Database Container
@@ -153,7 +172,7 @@ For easier management, you can use quadlet files to define the containers as sys
 ```systemd
 [Pod]
 PodName=scholarships
-PublishPort=8000:8000
+PublishPort=127.0.0.1:8000:8000
 
 [Install]
 WantedBy=default.target
