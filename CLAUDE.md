@@ -12,9 +12,6 @@ A Django web application (Spanish-language) that manages scholarship application
 # Development setup (one-shot, resets everything — SQLite, demo mode)
 ./dev.sh
 
-# Or step-by-step with make
-make          # clear -> configure -> run
-
 # Run tests
 DEMO=True python manage.py test
 

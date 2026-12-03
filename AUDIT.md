@@ -64,7 +64,7 @@ DEMO=True python manage.py check
   - **Fix:** remove `makemigrations`; load the fixture only when the lookup tables are empty, or move that data into a migration.
   - **Done when:** restarting the container preserves an admin-edited lookup row and writes no migration files.
 
-- [ ] **9. Fix or delete the Makefile reset** — [Makefile:4-5](Makefile#L4-L5)
+- [x] **9. Fix or delete the Makefile reset** — [Makefile:4-5](Makefile#L4-L5)
   - **Issue:** `clear` removes `db/db.sqlite3` (the real file is `db.sqlite3`) and deletes all migration files. After a model change, `make` regenerates `0001_initial` while the old database still marks it applied, so `migrate` skips it.
   - **Fix:** remove the Makefile and point to `dev.sh`, or fix the path and stop deleting migrations.
   - **Done when:** a reset removes the real SQLite file and leaves migrations alone.
