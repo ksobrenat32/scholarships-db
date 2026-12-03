@@ -33,7 +33,7 @@ if [ "${DEMO,,}" = "true" ]; then
 else
     echo "Running in production mode."
     # Get database configuration from environment variables
-    DATABASE_TYPE="${DATABASE_TYPE:-sqlite}"
+    DATABASE_TYPE="${DATABASE_TYPE:-postgresql}"
     export DATABASE_TYPE
     if [ "$DATABASE_TYPE" != "postgresql" ] && [ "$DATABASE_TYPE" != "sqlite" ]; then
         echo "Invalid DATABASE_TYPE. Expected 'postgresql' or 'sqlite', but got '$DATABASE_TYPE'."
