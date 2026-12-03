@@ -9,7 +9,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth import login, logout
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import F, Q
+from django.db.models import F, Q, FileField
 from django.contrib.auth.decorators import login_required
 from becas_sntsa.forms import (
     validar_curp,
@@ -393,6 +393,16 @@ def create_becario(request):
             })
 
 
+def _delete_saved_files(instance):
+    """Removes files a failed save already wrote to storage."""
+    for field in instance._meta.fields:
+        if not isinstance(field, FileField):
+            continue
+        field_file = getattr(instance, field.name)
+        if field_file and getattr(field_file, '_committed', False):
+            field_file.delete(save=False)
+
+
 @login_required
 @trabajador_required
 @approved_required
@@ -420,18 +430,20 @@ def create_solicitud_aprovechamiento(request):
             solicitud.becario = form.cleaned_data['becario']
             solicitud.estado = 'R'  # Set default estado to 'Recibida'
 
-            # Check if the becario has any other pending solicitud in estado 'R' or 'P'
-            if SolicitudAprovechamiento.objects.filter(becario=solicitud.becario, estado__in=['R', 'P']).exists():
+            # One active (R/P) application per becario, across all types.
+            if Solicitud.objects.filter(
+                    becario=solicitud.becario, estado__in=['R', 'P']).exists():
                 return render(request, 'create_solicitud_aprovechamiento.html', {
                     'form': form,
-                    'error': 'El becario ya tiene una solicitud pendiente en esta categoría.'
+                    'error': 'El becario ya tiene una solicitud pendiente.'
                 })
 
             try:
                 with transaction.atomic():
                     solicitud.save()
             except IntegrityError:
-                # Database rule also blocks a pending application of another type.
+                # Backstop for a concurrent submission.
+                _delete_saved_files(solicitud)
                 return render(request, 'create_solicitud_aprovechamiento.html', {
                     'form': form,
                     'error': 'El becario ya tiene una solicitud pendiente.'
@@ -469,18 +481,20 @@ def create_solicitud_excelencia(request):
             solicitud.becario = form.cleaned_data['becario']
             solicitud.estado = 'R'  # Set default estado to 'Recibida'
 
-            # Check if the becario has any other pending solicitud in estado 'R' or 'P'
-            if SolicitudExcelencia.objects.filter(becario=solicitud.becario, estado__in=['R', 'P']).exists():
+            # One active (R/P) application per becario, across all types.
+            if Solicitud.objects.filter(
+                    becario=solicitud.becario, estado__in=['R', 'P']).exists():
                 return render(request, 'create_solicitud_excelencia.html', {
                     'form': form,
-                    'error': 'El becario ya tiene una solicitud pendiente en esta categoría.'
+                    'error': 'El becario ya tiene una solicitud pendiente.'
                 })
 
             try:
                 with transaction.atomic():
                     solicitud.save()
             except IntegrityError:
-                # Database rule also blocks a pending application of another type.
+                # Backstop for a concurrent submission.
+                _delete_saved_files(solicitud)
                 return render(request, 'create_solicitud_excelencia.html', {
                     'form': form,
                     'error': 'El becario ya tiene una solicitud pendiente.'
@@ -518,18 +532,20 @@ def create_solicitud_especial(request):
             solicitud.becario = form.cleaned_data['becario']
             solicitud.estado = 'R'  # Set default estado to 'Recibida'
 
-            # Check if the becario has any other pending solicitud in estado 'R' or 'P'
-            if SolicitudEspecial.objects.filter(becario=solicitud.becario, estado__in=['R', 'P']).exists():
+            # One active (R/P) application per becario, across all types.
+            if Solicitud.objects.filter(
+                    becario=solicitud.becario, estado__in=['R', 'P']).exists():
                 return render(request, 'create_solicitud_especial.html', {
                     'form': form,
-                    'error': 'El becario ya tiene una solicitud pendiente en esta categoría.'
+                    'error': 'El becario ya tiene una solicitud pendiente.'
                 })
 
             try:
                 with transaction.atomic():
                     solicitud.save()
             except IntegrityError:
-                # Database rule also blocks a pending application of another type.
+                # Backstop for a concurrent submission.
+                _delete_saved_files(solicitud)
                 return render(request, 'create_solicitud_especial.html', {
                     'form': form,
                     'error': 'El becario ya tiene una solicitud pendiente.'

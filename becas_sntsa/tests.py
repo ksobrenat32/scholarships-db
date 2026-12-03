@@ -507,8 +507,7 @@ class CreationViewsTest(TestCase):
             reverse('create_solicitud_aprovechamiento'), data)
         self.assertEqual(response.status_code, 200)
         self.assertContains(
-            response,
-            'El becario ya tiene una solicitud pendiente en esta categoría.')
+            response, 'El becario ya tiene una solicitud pendiente.')
 
     def test_pending_solicitud_of_another_type_is_rejected(self):
         becario = Becario.objects.create(
