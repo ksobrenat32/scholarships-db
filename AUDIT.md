@@ -49,7 +49,7 @@ DEMO=True python manage.py check
   - **Done when:** plain HTTP redirects to HTTPS and both cookies carry `Secure`.
   - **Note:** deployment change, not just code.
 
-- [ ] **6. Make duplicate applications impossible in the database** — [views.py:363-370](becas_sntsa/views.py#L363-L370), [models.py:340-346](becas_sntsa/models.py#L340-L346)
+- [x] **6. Make duplicate applications impossible in the database** — [views.py:363-370](becas_sntsa/views.py#L363-L370), [models.py:340-346](becas_sntsa/models.py#L340-L346)
   - **Issue:** the views check-then-insert; the database rule blocks only status `P`, while new rows are `R`. Two simultaneous posts with more than one worker both pass. The test at [tests.py:914](becas_sntsa/tests.py#L914) asserts duplicate `R` rows are allowed.
   - **Fix:** change the unique rule to `Q(estado__in=['R', 'P'])`, add the migration, and handle `IntegrityError` in the three create views.
   - **Done when:** a second `R` application for the same child is rejected, and the existing test is updated.

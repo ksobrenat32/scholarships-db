@@ -15,7 +15,8 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 from becas_sntsa.models import (
     Becario, Trabajador, Seccion, Puesto, Jurisdiccion, LugarAdscripcion,
-    Grado, SolicitudAprovechamiento, SolicitudExcelencia, SolicitudEspecial,
+    Grado, Solicitud, SolicitudAprovechamiento, SolicitudExcelencia,
+    SolicitudEspecial,
 )
 from becas_sntsa.forms import (
     validar_curp, BecarioCreateForm, BecarioEditForm,
@@ -392,6 +393,42 @@ class CreationViewsTest(TestCase):
         self.assertContains(
             response,
             'El becario ya tiene una solicitud pendiente en esta categoría.')
+
+    def test_pending_solicitud_of_another_type_is_rejected(self):
+        becario = Becario.objects.create(
+            trabajador=self.user,
+            nombre='Test',
+            apellido_paterno='Becario',
+            curp='SAHM050101HDFLNAA5',
+            curp_archivo=SimpleUploadedFile("curp.txt", b"file_content"),
+            acta_nacimiento=SimpleUploadedFile("acta.txt", b"file_content")
+        )
+        SolicitudExcelencia.objects.create(
+            becario=becario,
+            grado=self.grado,
+            promedio=9.0,
+            boleta=SimpleUploadedFile("boleta.txt", b"file_content"),
+            recibo_nomina=SimpleUploadedFile("recibo.txt", b"file_content"),
+            ine=SimpleUploadedFile("ine.txt", b"file_content"),
+            carrera='Medicina',
+            estado='R',
+        )
+        data = {
+            'becario': becario.id,
+            'grado': self.grado.id,
+            'promedio': 9.5,
+            'boleta': SimpleUploadedFile("boleta2.txt", b"file_content"),
+            'recibo_nomina': SimpleUploadedFile("recibo2.txt", b"file_content"),
+            'ine': SimpleUploadedFile("ine2.txt", b"file_content"),
+        }
+        response = self.client.post(
+            reverse('create_solicitud_aprovechamiento'), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response, 'El becario ya tiene una solicitud pendiente.')
+        self.assertEqual(
+            Solicitud.objects.filter(
+                becario=becario, estado__in=['R', 'P']).count(), 1)
 
 
 class DownloadFileViewTest(TestCase):
@@ -1011,8 +1048,8 @@ class SolicitudUniqueConstraintTest(TestCase):
                 estado='P',
             )
 
-    def test_unique_constraint_allows_multiple_non_pending(self):
-        """Multiple solicitudes with estado != 'P' are allowed for the same becario."""
+    def test_unique_constraint_blocks_duplicate_received(self):
+        """Only one active (R or P) solicitud per becario should be allowed."""
         SolicitudAprovechamiento.objects.create(
             becario=self.becario, grado=self.grado, promedio=9.0,
             boleta=SimpleUploadedFile("b1.txt", b"x"),
@@ -1020,17 +1057,28 @@ class SolicitudUniqueConstraintTest(TestCase):
             ine=SimpleUploadedFile("i1.txt", b"x"),
             estado='R',
         )
-        # Should not raise — duplicate 'R' is allowed
-        SolicitudAprovechamiento.objects.create(
-            becario=self.becario, grado=self.grado, promedio=8.0,
-            boleta=SimpleUploadedFile("b2.txt", b"x"),
-            recibo_nomina=SimpleUploadedFile("r2.txt", b"x"),
-            ine=SimpleUploadedFile("i2.txt", b"x"),
-            estado='R',
-        )
+        with self.assertRaises(IntegrityError):
+            SolicitudAprovechamiento.objects.create(
+                becario=self.becario, grado=self.grado, promedio=8.0,
+                boleta=SimpleUploadedFile("b2.txt", b"x"),
+                recibo_nomina=SimpleUploadedFile("r2.txt", b"x"),
+                ine=SimpleUploadedFile("i2.txt", b"x"),
+                estado='R',
+            )
+
+    def test_unique_constraint_allows_multiple_finished(self):
+        """Multiple finished solicitudes (not R/P) are allowed for the same becario."""
+        for estado in ('T', 'F'):
+            SolicitudAprovechamiento.objects.create(
+                becario=self.becario, grado=self.grado, promedio=9.0,
+                boleta=SimpleUploadedFile("b.txt", b"x"),
+                recibo_nomina=SimpleUploadedFile("r.txt", b"x"),
+                ine=SimpleUploadedFile("i.txt", b"x"),
+                estado=estado,
+            )
         self.assertEqual(
             SolicitudAprovechamiento.objects.filter(
-                becario=self.becario, estado='R').count(), 2, )
+                becario=self.becario).count(), 2)
 
     def test_unique_constraint_allows_different_becarios_pending(self):
         """Two different becarios can each have a pending solicitud."""
@@ -1737,14 +1785,14 @@ class VerSolicitudesViewTest(TestCase):
             boleta=SimpleUploadedFile("b.txt", b"x"),
             recibo_nomina=SimpleUploadedFile("r.txt", b"x"),
             ine=SimpleUploadedFile("i.txt", b"x"),
-            estado='R',
+            estado='E',
         )
         _ = SolicitudExcelencia.objects.create(
             becario=self.becario, grado=self.grado, promedio=9.5,
             boleta=SimpleUploadedFile("b.txt", b"x"),
             recibo_nomina=SimpleUploadedFile("r.txt", b"x"),
             ine=SimpleUploadedFile("i.txt", b"x"),
-            carrera='Medicina', estado='P',
+            carrera='Medicina', estado='T',
         )
         _ = SolicitudEspecial.objects.create(
             becario=self.becario, diagnostico_medico='DX', tipo_educacion='E',
@@ -1752,7 +1800,7 @@ class VerSolicitudesViewTest(TestCase):
             certificado_escolar=SimpleUploadedFile("ce.txt", b"x"),
             recibo_nomina=SimpleUploadedFile("r.txt", b"x"),
             ine=SimpleUploadedFile("i.txt", b"x"),
-            estado='T',
+            estado='F',
         )
         response = self.client.get(reverse('ver_solicitudes'))
         self.assertEqual(response.status_code, 200)

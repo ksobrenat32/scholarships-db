@@ -8,7 +8,7 @@ from django.contrib.auth.forms import UserCreationForm, AuthenticationForm, Pass
 from django.contrib.auth.models import User
 from django.contrib.auth import login, logout
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.contrib.auth.decorators import login_required
 from becas_sntsa.forms import (
     validar_curp,
@@ -368,7 +368,15 @@ def create_solicitud_aprovechamiento(request):
                     'error': 'El becario ya tiene una solicitud pendiente en esta categoría.'
                 })
 
-            solicitud.save()
+            try:
+                with transaction.atomic():
+                    solicitud.save()
+            except IntegrityError:
+                # Database rule also blocks a pending application of another type.
+                return render(request, 'create_solicitud_aprovechamiento.html', {
+                    'form': form,
+                    'error': 'El becario ya tiene una solicitud pendiente.'
+                })
             return redirect('becas')
         else:
             return render(request, 'create_solicitud_aprovechamiento.html',
@@ -409,7 +417,15 @@ def create_solicitud_excelencia(request):
                     'error': 'El becario ya tiene una solicitud pendiente en esta categoría.'
                 })
 
-            solicitud.save()
+            try:
+                with transaction.atomic():
+                    solicitud.save()
+            except IntegrityError:
+                # Database rule also blocks a pending application of another type.
+                return render(request, 'create_solicitud_excelencia.html', {
+                    'form': form,
+                    'error': 'El becario ya tiene una solicitud pendiente.'
+                })
             return redirect('becas')
         else:
             return render(request, 'create_solicitud_excelencia.html', {
@@ -450,7 +466,15 @@ def create_solicitud_especial(request):
                     'error': 'El becario ya tiene una solicitud pendiente en esta categoría.'
                 })
 
-            solicitud.save()
+            try:
+                with transaction.atomic():
+                    solicitud.save()
+            except IntegrityError:
+                # Database rule also blocks a pending application of another type.
+                return render(request, 'create_solicitud_especial.html', {
+                    'form': form,
+                    'error': 'El becario ya tiene una solicitud pendiente.'
+                })
             return redirect('becas')
         else:
             return render(request, 'create_solicitud_especial.html', {'form': form, 'error': 'Error en la solicitud'})

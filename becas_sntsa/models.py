@@ -340,7 +340,7 @@ class Solicitud(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=['becario'],
-                condition=Q(estado='P'),
+                condition=Q(estado__in=['R', 'P']),
                 name='unique_solicitud_en_espera'
             )
         ]

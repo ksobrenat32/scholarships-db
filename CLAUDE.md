@@ -82,7 +82,7 @@ The three scholarship subtypes:
 
 ### Duplicate application check: DB vs app-level
 
-The `UniqueConstraint` on `Solicitud` only blocks duplicate `estado='P'` per becario. However, **each creation view** also manually rejects duplicates when `estado__in=['R', 'P']` — so the app-level check is broader than the DB constraint. This means a becario can only have one active application (R or P) per scholarship type at a time.
+The `UniqueConstraint` on `Solicitud` blocks any second application with `estado` `R` or `P` for the same becario, across all scholarship types. **Each creation view** also pre-checks for duplicates of its own type and catches `IntegrityError` (inside a savepoint) as the backstop for races and cross-type duplicates. This means a becario can have only one active application (R or P) at a time.
 
 ### Becario editing restriction
 
