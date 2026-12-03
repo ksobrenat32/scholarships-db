@@ -27,6 +27,10 @@ MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
 
 
 def validar_tamano_archivo(archivo):
+    # Stored files were checked when uploaded. Skipping them keeps legacy
+    # documents (or files missing from storage) from blocking edits.
+    if getattr(archivo, '_committed', False):
+        return
     if archivo.size > MAX_UPLOAD_SIZE:
         raise ValidationError('El archivo no debe superar los 10 MB.')
 

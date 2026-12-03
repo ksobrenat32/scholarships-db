@@ -17,9 +17,10 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 from django.utils import timezone
 from becas_sntsa.models import (
-    LoginAttempt, Becario, Trabajador, Seccion, Puesto, Jurisdiccion,
-    LugarAdscripcion, Grado, Solicitud, SolicitudAprovechamiento,
-    SolicitudExcelencia, SolicitudEspecial,
+    LoginAttempt, MAX_UPLOAD_SIZE, validar_tamano_archivo, Becario,
+    Trabajador, Seccion, Puesto, Jurisdiccion, LugarAdscripcion, Grado,
+    Solicitud, SolicitudAprovechamiento, SolicitudExcelencia,
+    SolicitudEspecial,
 )
 from becas_sntsa.forms import (
     validar_curp, BecarioCreateForm, BecarioEditForm,
@@ -47,6 +48,27 @@ class BecarioModelTest(TestCase):
                 curp_archivo=SimpleUploadedFile("c2.txt", b"x"),
                 acta_nacimiento=SimpleUploadedFile("a2.txt", b"x"),
             )
+
+
+class UploadSizeValidatorTest(TestCase):
+
+    def test_rejects_oversized_new_upload(self):
+        with self.assertRaises(ValidationError):
+            validar_tamano_archivo(SimpleUploadedFile(
+                'big.txt', b'x' * (MAX_UPLOAD_SIZE + 1)))
+
+    def test_allows_stored_file_over_the_cap(self):
+        os.makedirs(settings.MEDIA_ROOT, exist_ok=True)
+        path = os.path.join(settings.MEDIA_ROOT, 'stored-big.txt')
+        with open(path, 'wb') as stored:
+            stored.write(b'x' * (MAX_UPLOAD_SIZE + 1))
+        self.addCleanup(os.remove, path)
+        instance = Trabajador(talon_pago_archivo='stored-big.txt')
+        validar_tamano_archivo(instance.talon_pago_archivo)
+
+    def test_allows_missing_stored_file(self):
+        instance = Trabajador(talon_pago_archivo='missing-file.txt')
+        validar_tamano_archivo(instance.talon_pago_archivo)
 
 
 class AuthViewsTest(TestCase):
