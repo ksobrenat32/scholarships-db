@@ -112,6 +112,8 @@ class AuthViewsTest(TestCase):
         })
         self.assertEqual(response.status_code, 200)
         self.assertIn('password2', response.context['form'].errors)
+        self.assertContains(
+            response, response.context['form'].errors['password2'][0])
 
     def test_signup_view_post_invalid_curp(self):
         response = self.client.post(reverse('signup'), {
@@ -142,6 +144,8 @@ class AuthViewsTest(TestCase):
         })
         self.assertEqual(response.status_code, 200)
         self.assertIn('password2', response.context['form'].errors)
+        self.assertContains(
+            response, response.context['form'].errors['password2'][0])
         self.assertFalse(
             User.objects.filter(username='SAHM910101HDFLNAA4').exists())
 
@@ -149,6 +153,8 @@ class AuthViewsTest(TestCase):
         response = self.client.post(reverse('signup'), {})
         self.assertEqual(response.status_code, 200)
         self.assertIn('username', response.context['form'].errors)
+        self.assertContains(
+            response, response.context['form'].errors['username'][0])
 
     def test_signup_duplicate_race_shows_an_error(self):
         with patch('django.contrib.auth.forms.UserCreationForm.save',
@@ -182,11 +188,15 @@ class AuthViewsTest(TestCase):
         })
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context['form'].errors)
+        self.assertContains(
+            response, response.context['form'].non_field_errors()[0])
 
     def test_signin_view_post_missing_fields(self):
         response = self.client.post(reverse('signin'), {})
         self.assertEqual(response.status_code, 200)
         self.assertIn('username', response.context['form'].errors)
+        self.assertContains(
+            response, response.context['form'].errors['username'][0])
 
     def test_signout_view(self):
         self.client.login(
