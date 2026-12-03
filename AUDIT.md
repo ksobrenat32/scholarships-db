@@ -74,7 +74,7 @@ DEMO=True python manage.py check
   - **Fix:** render `{{ form.non_field_errors }}` and each field's `{{ field.errors }}` (or use `{{ form.as_p }}`). Apply to the three solicitud forms, create_becario, and create_trabajador.
   - **Done when:** an invalid submission shows the specific reason.
 
-- [ ] **11. Export `DATABASE_TYPE` in the entrypoint** — [entrypoint.sh:34](entrypoint.sh#L34), [settings.py:42](becas/settings.py#L42)
+- [x] **11. Export `DATABASE_TYPE` in the entrypoint** — [entrypoint.sh:34](entrypoint.sh#L34), [settings.py:42](becas/settings.py#L42)
   - **Issue:** `DATABASE_TYPE=${DATABASE_TYPE:-sqlite}` sets a shell variable but does not export it. Without the env var, the script takes the SQLite branch while Django defaults to PostgreSQL.
   - **Fix:** `export DATABASE_TYPE="${DATABASE_TYPE:-sqlite}"`.
   - **Done when:** a container with no `DATABASE_TYPE` uses SQLite in both the script and Django.
